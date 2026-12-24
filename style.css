@@ -96,7 +96,7 @@ footer::before{content:"";position:absolute;inset:-26px 0 auto;height:26px;backg
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
 /* Anmelden, Konto, Hinweise */
-.gate{max-width:440px;margin:clamp(20px,9vh,90px) auto 0}.gate h2{font-size:34px;margin-bottom:20px}.gate .f,.gate .go{width:100%;margin-top:10px;display:block}.gate p{margin-top:14px}.gate .go:disabled{opacity:.5}
+.gate{max-width:440px;margin:clamp(20px,9vh,90px) auto 0}.gate h2{font-size:34px;margin-bottom:20px}.gate .f{background:var(--pn)}.gate .f,.gate .go{width:100%;margin-top:10px;display:block}.gate p{margin-top:14px}.gate .go:disabled{opacity:.5}
 .ko{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.ko h2{margin-bottom:12px}.ko p{margin-bottom:14px}.ko .b{margin:0 6px 8px 0}.ko .b[aria-pressed=true]{background:var(--ink);color:var(--bg)}.err{color:var(--p2)}
 #msg button{font-weight:700;text-decoration:underline;text-underline-offset:4px;margin-left:14px}
 .nologin nav,.nologin footer,.nologin header>div{display:none}
