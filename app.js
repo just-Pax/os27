@@ -1,0 +1,283 @@
+import * as S from './store.js';
+{
+const VERSION = '1';
+const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), DAY = 864e5;
+
+/* ---------- Datum: überall Text wie 2027-01-14. Ein Tag endet um 3 Uhr nachts. ---------- */
+const P2 = n => String(n).padStart(2, '0'), iso = d => `${d.getFullYear()}-${P2(d.getMonth() + 1)}-${P2(d.getDate())}`;
+const D = s => { const [y, m, d] = s.split('-'); return new Date(+y, m - 1, +d, 12) };
+const dd = (a, b) => Math.round((D(b) - D(a)) / DAY), add = (s, n) => { const d = D(s); d.setDate(d.getDate() + n); return iso(d) };
+const TEST = location.hostname == '127.0.0.1' && localStorage.getItem('os27.now');
+const real = () => TEST ? new Date(TEST) : new Date(), day0 = () => iso(new Date(real() - 3 * 36e5));
+let T = day0();
+const wd = (s = T) => (D(s).getDay() + 6) % 7, mon = () => add(T, -wd());
+const num = x => (Math.round(x * 4) / 4).toLocaleString('de-DE'), fd = (s, o = { day: 'numeric', month: 'long' }) => D(s).toLocaleDateString('de-DE', o), sd = s => s ? fd(s, { day: '2-digit', month: '2-digit' }) : '';
+
+/* ---------- Zustand der Ansicht ---------- */
+let view = 'heute', open = '', tab = 'a', det = '', quick = false, mt = 0, undo = null, sure = '', pending = false, dt = 0, C = null;
+let theme = 'auto'; try { theme = localStorage.getItem('os27.theme') || 'auto' } catch {}
+
+/* ---------- Daten ---------- */
+const Y0 = () => C.year + '-01-01', Y1 = () => C.year + '-12-31', YL = () => dd(Y0(), Y1()) + 1, doy = () => dd(Y0(), T) + 1;
+const phase = s => C.phases.find(p => s >= p.a && s <= p.b) || (s < C.phases[0].a ? C.phases[0] : C.phases.at(-1));
+const day = s => { const d = S.get('day:' + s) || {}; return { g: 0, s: 0, ...d, o: d.o || {}, h: d.h || [] } };
+const todos = () => S.all('todo:').sort((a, b) => a.c - b.c), owns = () => S.all('own:').sort((a, b) => a.c - b.c);
+const apps = t => S.all('app:').filter(r => t ? r.tab == t : r.tab != 'm').sort((a, b) => t == 'm' ? (a.dl || '9').localeCompare(b.dl || '9') : b.c - a.c);
+const isOwn = k => !!k?.startsWith('own:'), F = { gmat: 'g', sport: 's' };
+const inDay = (d, k) => (isOwn(k) ? d.o?.[k] : d[F[k]]) || 0;
+const days = (a, b) => S.all('day:').map(d => ({ ...d, day: d.id.slice(4) })).filter(d => d.day >= a && d.day <= b);
+const sum = (k, a, b) => k == 'bew' ? apps().filter(r => r.date >= a && r.date <= b).length
+  : days(a, b).reduce((s, d) => s + inDay(d, k), 0) + todos().filter(t => t.k == k && t.d && t.d >= a && t.d <= b).reduce((s, t) => s + (t.v || 1), 0);
+const wv = k => isOwn(k) ? sum(k, '0', '9') : sum(k, mon(), add(mon(), 6)), yv = k => sum(k, Y0(), Y1());
+const wz = () => S.get('wz') || {}, target = k => { const w = wz(); return isOwn(k) ? S.get(k)?.z || 0 : k == 'sport' ? (w.sp == phase(T).a ? w.sport : phase(T).s) : w[k] ?? C.goals[k].w };
+const setTarget = (k, z) => { if (isOwn(k)) S.put(k, { ...S.get(k), z }); else S.put('wz', { ...wz(), [k]: z, ...(k == 'sport' ? { sp: phase(T).a } : {}) }) };
+const NAME = { gmat: 'GMAT', sport: 'Sport', bew: 'Bewerbungen' }, nameOf = k => isOwn(k) ? S.get(k)?.n || '' : NAME[k] || '', valid = k => !!nameOf(k);
+const base = () => ['gmat', 'sport', ...(apps('a').some(r => r.out == 'Signed') ? [] : ['bew'])];
+/* Eigene Wochenziele: erledigte verschwinden am Montag, offene bleiben. */
+const ownKeys = () => owns().filter(o => sum(o.id, '0', add(mon(), -1)) < o.z).map(o => o.id), goals = () => [...base(), ...ownKeys()].filter(k => target(k) > 0);
+/* Wochenwert ändern: heute eintragen, beim Verringern notfalls frühere Tage kürzen. */
+const setW = (k, v) => {
+  let x = Math.max(0, v) - wv(k); const put = (s, n) => { const d = day(s); if (isOwn(k)) d.o = { ...d.o, [k]: n }; else d[F[k]] = n; S.put('day:' + s, d) };
+  if (x > 0) return put(T, inDay(day(T), k) + x);
+  for (const d of days(isOwn(k) ? '0' : mon(), T).sort((a, b) => b.day.localeCompare(a.day))) { const h = inDay(d, k), c = Math.min(h, -x); if (c > 0) { put(d.day, h - c); x += c } if (x > -.001) return }
+  if (x < -.001) say('Der Rest kommt aus abgehakten To-dos.');
+};
+const seen = t => t.d ? t.d == T : !t.f || t.f <= T, list = () => todos().filter(seen);
+const frog = () => { const l = list().filter(t => t.f); return l.find(t => t.f == T) || l.sort((a, b) => b.f.localeCompare(a.f))[0] };
+const tomorrow = () => todos().find(t => !t.d && t.f == add(T, 1));
+const score = () => { const l = list(), w = t => valid(t.k) ? 2 : 1, h = day(T).h, n = C.habits.length, tot = l.reduce((s, t) => s + w(t), 0) + n, pt = l.reduce((s, t) => s + (t.d ? w(t) : 0), 0) + (frog()?.d ? 1 : 0) + h.slice(1, n).filter(Boolean).length; return { tot, pt, p: Math.round(pt / tot * 100), need: Math.max(0, Math.ceil(tot * .7) - pt) } };
+/* Tagesstand festhalten, damit die Jahresansicht jeden Tag kennt. */
+const stamp = () => { const d = day(T), s = score(), h = [...d.h]; h[0] = frog()?.d ? 1 : 0; if (h[0] != (d.h[0] || 0) || d.p != s.pt || d.q != s.tot) S.put('day:' + T, { ...d, h, p: s.pt, q: s.tot }) };
+const signed = () => apps().filter(r => r.out == 'Signed').length, outc = r => r.out == 'Pending' && r.tab != 'm' && dd(r.last, T) >= 30 ? 'Ghosted' : r.out;
+const pace = k => {
+  if (k == 'sport') return Math.round(C.phases.reduce((s, p) => s + (T < p.a ? 0 : (dd(p.a, T > p.b ? p.b : T) + 1) / 7 * p.s), 0));
+  const g = C.gmat, e = T > g.b ? g.b : T, n = dd(g.a, e) + 1, ps = Math.max(0, Math.min(dd(g.pa, g.pb) + 1, dd(g.pa, e) + 1)); return Math.min(C.goals.gmat.Y, Math.round(Math.max(0, n - ps) / 7 * g.h));
+};
+const plan = k => { if (k == 'bew') return `${signed()} / ${C.contracts} Verträge`; const d = yv(k) - pace(k); return Math.abs(d) < .5 ? 'im Plan' : `${num(Math.abs(d))}${k == 'gmat' ? ' h' : ''} ${d > 0 ? 'vor' : 'hinter'} Plan` };
+const bday = y => y + C.born.slice(4), age = () => +T.slice(0, 4) - C.born.slice(0, 4) - (T < bday(T.slice(0, 4)) ? 1 : 0), left100 = () => dd(T, bday(+C.born.slice(0, 4) + C.life));
+const quote = () => { const q = C.quotes; return q[((dd(Y0(), T) % q.length) + q.length) % q.length].replace('{alter}', age()).replace('{tage}', left100().toLocaleString('de-DE')) };
+const mk = v => { const m = v.match(/(\d+(?:[.,]\d+)?)\s*(min|h\b|std|stunde)/i), n = m ? parseFloat(m[1].replace(',', '.')) / (/min/i.test(m[2]) ? 60 : 1) : 1, k = /gmat|quant|verbal/i.test(v) ? 'gmat' : /bewerb/i.test(v) ? 'bew' : /gym|sport|laufen|joggen|workout/i.test(v) ? 'sport' : ''; return k ? { t: v, k, v: k == 'gmat' ? Math.min(16, n) : 1 } : { t: v } };
+const addTodo = x => S.put('todo:' + S.uid(), { ...x, c: Date.now() });
+
+/* ---------- Bewerbungen: Felder und Auswahl ---------- */
+const stages = ['Applied', 'Online Test', 'HireVue', '1st Interview', '2nd Interview', '3rd Interview'], outs = ['Pending', 'Ghosted', 'Rejected', 'Offer', 'Signed', 'Withdrawn'];
+const mst = ['Planned', 'In Progress', 'Submitted', 'Interview'], mout = ['Pending', 'Accepted', 'Waitlist', 'Rejected', 'Withdrawn'];
+const L = { fn: 'IB,M&A,PE,VC,Debt Advisory,Leveraged Finance,Corporate Finance,Corporate M&A,Private Credit,Restructuring,AM,TAS,Consulting,Strategy', type: 'Small Cap,Mid Market,Mid Cap,Large Cap,BB,EB,VC,Big 4,Private Bank,Large Corporation,Investment Management,Family Office', ch: 'E-Mail,Online,LinkedIn,Initiative', src: 'ChatGPT,Claude,Trackr,Research,Website,Ranking', lang: 'English,German', visa: 'Yes,No', io: 'Pending,Passed,Failed,No Interview', it: 'Teams,Zoom,Phone,In Person', land: 'Germany,England,Switzerland,Austria,The Netherlands,Luxembourg,France,Spain,Italy,Ireland,Belgium,Sweden,Norway,Singapore,China,United Arab Emirates,The Philippines,Malaysia,Thailand,Korea,Canada' };
+const CITY = { Germany: 'Frankfurt,Berlin,Munich,Hamburg,Stuttgart,Cologne,Duesseldorf', England: 'London,Manchester', Switzerland: 'Zurich,Geneva,St. Gallen', Austria: 'Vienna', 'The Netherlands': 'Amsterdam,Utrecht,Eindhoven,Rotterdam', France: 'Paris', Spain: 'Madrid,Barcelona', Italy: 'Milan', Ireland: 'Dublin', Belgium: 'Brussels,Antwerp', Sweden: 'Stockholm', Norway: 'Oslo', Luxembourg: 'Luxembourg', Singapore: 'Singapore', China: 'Hong Kong,Beijing,Shanghai', 'United Arab Emirates': 'Dubai,Abu Dhabi', 'The Philippines': 'Manila,Makati City', Malaysia: 'Kuala Lumpur', Thailand: 'Bangkok', Korea: 'Seoul', Canada: 'Vancouver,Toronto' };
+const landOf = c => Object.keys(CITY).find(l => CITY[l].toLowerCase().split(',').includes(c.trim().toLowerCase())) || ''; L.city = Object.values(CITY).join(',');
+/* Felder: Schlüssel, Name, Auswahl, d = Datum */
+const IV = n => [['i' + n + 'd', 'Date', '', 'd'], ['i' + n + 't', 'Type', 'it'], ['i' + n + 'p', 'Interviewer'], ['i' + n + 'o', 'Outcome', 'io']];
+const FI = [['co', 'Company'], ['fn', 'Function', 'fn'], ['type', 'Type', 'type'], ['id_', 'ID'], ['land', 'Country', 'land'], ['city', 'City', 'city'], ['date', 'Date', '', 'd'], ['ch', 'Channel', 'ch'], ['src', 'Source', 'src'], ['lang', 'Language', 'lang'], ['who', 'Contact Person'], ['visa', 'Visa', 'visa'], ['term', 'Term'], ['note', 'Notes']];
+const FM = [['co', 'University'], ['prog', 'Program'], ['land', 'Country', 'land'], ['city', 'City', 'city'], ['dl', 'Deadline', '', 'd'], ['date', 'Applied', '', 'd'], ['start', 'Start'], ['lang', 'Language', 'lang'], ['gmat', 'GMAT'], ['test', 'English Test'], ['fee', 'Tuition'], ['who', 'Contact Person'], ['note', 'Notes']];
+const addApp = x => { const id = 'app:' + S.uid(); S.put(id, { stage: 0, out: 'Pending', last: T, lang: 'English', c: Date.now(), ...x }); return id };
+
+/* ---------- Bausteine ---------- */
+const say = (t, f) => { undo = f || null; const m = $('#msg'); m.textContent = t; if (f) { const b = document.createElement('button'); b.textContent = 'Rückgängig'; b.dataset.a = 'undo'; m.append(b) } m.hidden = false; clearTimeout(mt); mt = setTimeout(() => m.hidden = true, f ? 6000 : 2600) };
+const HC = { gmat: 'var(--hg)', sport: 'var(--hs)', bew: 'var(--hb)' }, cv = k => NAME[k] ? `var(--${k})` : 'var(--ink)', col = k => valid(k) ? `--c:${cv(k)}` : '', pc = k => /^p[0-3]$/.test(k) ? `var(--${k})` : 'var(--p0)';
+const hrs = v => num(v) + (v == 1 ? ' Stunde' : ' Stunden');
+const chk = '<i><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.3 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></i>';
+const sk = (p, n, c, soll, l = '') => `<div class="sk" style="${c ? `--c:${c}` : ''}" role="img" aria-label="${l || Math.round(p * 100) + ' Prozent'}">${Array.from({ length: n }, (_, i) => `<i class="${i < Math.round(p * n) || (!i && p > 0) ? 'y' : ''} ${soll != null && i == Math.min(n - 1, Math.round(soll * n)) ? 'k' : ''}"></i>`).join('')}</div>`;
+const units = (v, z, c) => { const n = Math.min(168, Math.max(z, Math.ceil(v))), i = f => Array.from({ length: n }, (_, i) => `<i class="${i >= z ? 'x' : v >= i + 1 ? 'y' : v > i ? 'half' : ''}"></i>`).join(''); return z <= 10 && n <= 20 ? `<div class="seg" style="--c:${c}" role="img" aria-label="${num(v)} von ${num(z)}">${i()}</div>` : `<div class="sk" style="--c:${c};--h:52px;--b:${n < 22 ? 7 : n < 45 ? innerWidth < 700 ? 4 : 5 : 2}px" role="img" aria-label="${num(v)} von ${num(z)}">${i()}</div>` };
+const field = (id, n, l, x = '') => `<input class="f" id="${id}" data-keep aria-label="${n}" placeholder="${n}" ${l ? `list="l-${l}"` : ''} autocomplete="off" ${x}>`;
+
+/* ---------- Heute ---------- */
+function heute() {
+  const f = frog(), s = score(), left = 7 - wd(), l = list(), H = day(T).h;
+  const row = t => `<div class="t ${t.d ? 'done' : ''}" style="${col(t.k)}"><button class="ck" role="checkbox" aria-checked="${!!t.d}" aria-label="${esc(t.t)} abhaken" data-a="td" data-i="${t.id}">${chk}</button><button class="tx" aria-expanded="${open == t.id}" data-a="open" data-i="${t.id}">${esc(t.t)}</button><small>${NAME[t.k] || ''}</small>
+  ${open == t.id ? `<div class="ac"><button class="b" data-a="frog" data-i="${t.id}">Als Frog</button><button class="b" data-a="del" data-i="${t.id}">Löschen</button></div>` : ''}</div>`;
+  const sug = goals().filter(k => wv(k) < target(k) && !l.some(t => t.k == k && !t.d)).map(k => { const r = target(k) - wv(k), v = k == 'gmat' ? Math.min(16, Math.ceil(r / left * 2) / 2) : k == 'bew' ? Math.ceil(r / left) : 1; return { k, v, t: k == 'gmat' ? hrs(v) + ' GMAT' : k == 'bew' ? v + (v == 1 ? ' Bewerbung' : ' Bewerbungen') : nameOf(k) } });
+  const W = [...Array(7)].map((_, i) => add(mon(), i));
+  return `<section class="hero" style="--hc:${HC[f?.k] || 'var(--hn)'}"><div>${f ? `<button class="ck" role="checkbox" aria-checked="${!!f.d}" aria-label="${esc(f.t)} abhaken" data-a="td" data-i="${f.id}">${chk}</button><div><small>Eat the frog</small><button class="ft ${f.d ? 'done' : ''}" data-a="setf" title="Frog ändern">${esc(f.t)}</button></div>` : '<span></span><button class="ft" data-a="setf">Frog festlegen</button>'}<div class="sc"><div class="big n">${s.p}<small>%</small></div><p>${s.need ? `noch ${s.need} ${s.need == 1 ? 'Punkt' : 'Punkte'}` : 'Tag gewonnen'}</p></div></div>${sk(s.p / 100, innerWidth < 700 ? 40 : 60, '#fff', .7, s.p + ' Prozent, gewonnen ab 70')}</section>
+  <div class="home"><section class="p"><div class="hd"><h2>To-dos</h2></div>
+  ${l.filter(t => t.id != f?.id).sort((a, b) => !!a.d - !!b.d).map(row).join('')}
+  <form class="add" id="ft">${field('nt', 'Neues To-do')}<button class="go pl" aria-label="Hinzufügen">+</button></form>
+  ${sug.length ? `<div class="sg">${sug.map(s => `<button class="b" style="${col(s.k)}" data-a="sug" data-s="${esc(JSON.stringify(s))}">${esc(s.t)}</button>`).join('')}</div>` : ''}</section>
+  <section class="p"><div class="hd"><h2>Diese Woche</h2><span class="m">${left == 1 ? 'letzter Tag' : `noch ${left} Tage`}</span></div>${goals().map(k => { const z = target(k), v = wv(k), b = k == 'bew', n = esc(nameOf(k)); return `<div class="g"><div class="${isOwn(k) ? 'ow' : ''}"><h3>${n}${v > z ? `<em>+${num(v - z)}</em>` : ''}</h3><div class="ct">${b ? '' : `<button data-a="sub" data-k="${k}" aria-label="${n} eins weniger" ${v <= 0 ? 'disabled' : ''}>−</button>`}<label class="n"><input inputmode="decimal" id="v-${k}" data-c="val" data-k="${k}" value="${num(v)}" aria-label="${n} diese Woche" autocomplete="off" ${b ? 'readonly tabindex="-1"' : ''}>/ ${num(z)}${k == 'gmat' ? ' h' : ''}</label><button class="pls" data-a="add" data-k="${k}" aria-label="${n} ${b ? 'eintragen' : 'eins mehr'}">+</button></div></div>${units(v, z, cv(k))}${b && quick ? `<form class="add" id="fq">${field('qc', 'Firma')}<button class="go pl" aria-label="Eintragen">+</button></form>` : ''}</div>` }).join('') || '<button class="b" data-a="view" data-k="ziele">Wochenziele festlegen</button>'}</section></div>
+  <section class="p"><div class="hb">${C.habits.map((n, h) => `<div class="h"><p>${esc(n)}</p>${['M', 'D', 'M', 'D', 'F', 'S', 'S'].map((x, i) => `<span class="${i == wd() ? 'on' : ''}">${x}</span>`).join('')}${W.map((s, i) => { const y = s == T ? h ? H[h] : f?.d : day(s).h[h]; return s > T ? '<div><i></i></div>' : `<button class="${s == T ? 'now' : ''}" role="checkbox" aria-checked="${!!y}" aria-label="${esc(n)}, ${fd(s)}" data-a="hab" data-h="${h}" data-i="${s}"><i></i></button>` }).join('')}</div>`).join('')}</div></section>
+  <div class="g3">${['gmat', 'sport', 'bew'].map(k => { const g = C.goals[k], v = yv(k); return `<section class="p"><div class="hd"><h3>${esc(g.n)}</h3><span class="m">${plan(k)}</span></div><div class="big n">${num(v)}<small>/ ${g.Y}${k == 'gmat' ? ' h' : ''}</small></div>${sk(Math.min(1, v / g.Y), 40, `var(--${k})`, k == 'bew' ? null : pace(k) / g.Y, `${num(v)} von ${g.Y}`)}</section>` }).join('')}</div>`;
+}
+
+/* ---------- Ziele ---------- */
+function ziele() {
+  const N = innerWidth < 700 ? 40 : 60, X = S.all('test:').sort((a, b) => a.c - b.c).at(-1), G = C.goals, row = (h, v, u, s, l) => `<section class="p zr"><div><h2>${esc(h)}</h2><div class="big n">${v}<small>${u}</small></div></div><div>${s}<div class="ln">${l}</div></div></section>`;
+  const f = frog(), m = tomorrow();
+  return `<div class="set"><section class="p"><h2>Eat the frog</h2><label class="l" for="fr0">Heute</label><input class="f" id="fr0" data-c="fr0" value="${esc(f?.t || '')}" placeholder="Das Unangenehmste zuerst" autocomplete="off" enterkeyhint="done"><label class="l" for="fr1">Morgen</label><input class="f" id="fr1" data-c="fr1" value="${esc(m?.t || '')}" placeholder="Frog für morgen" autocomplete="off" enterkeyhint="done"></section>
+  <section class="p"><h2>Wochenziele</h2>${[...base(), ...ownKeys()].map(k => { const z = target(k), o = isOwn(k), n = esc(nameOf(k)); return `<div class="zs ${o ? 'ow' : ''}"><h3>${n}</h3><div class="ct">${o ? `<button style="background:none;width:34px" data-a="odel" data-k="${k}" aria-label="${n} löschen" title="Löschen">×</button>` : ''}<button data-a="zsub" data-k="${k}" aria-label="Wochenziel ${n} senken" ${z <= (o ? 1 : 0) ? 'disabled' : ''}>−</button><label class="n"><input inputmode="numeric" id="z-${k}" data-c="z" data-k="${k}" value="${num(z)}" aria-label="Wochenziel ${n}" autocomplete="off">${k == 'gmat' ? ' h' : ''}</label><button class="pls" data-a="zadd" data-k="${k}" aria-label="Wochenziel ${n} erhöhen">+</button></div></div>` }).join('')}
+  <form class="own" id="fo">${field('on', 'Eigenes Ziel')}${field('oz', '1 Mal', '', 'inputmode="numeric"')}<button class="go pl" aria-label="Wochenziel hinzufügen">+</button></form></section></div>`
+  + row('GMAT, Stunden', num(yv('gmat')), 'von ' + G.gmat.Y, sk(Math.min(1, yv('gmat') / G.gmat.Y), N, 'var(--gmat)', pace('gmat') / G.gmat.Y), `<span>${plan('gmat')}</span>`)
+  + row('GMAT, Probetest', X ? X.v : '–', 'von ' + C.gmat.to, sk(X ? Math.max(.02, Math.min(1, (X.v - C.gmat.from) / (C.gmat.to - C.gmat.from))) : 0, N, 'var(--gmat)'), `<form id="fp">${field('pv', 'Ergebnis', '', 'inputmode="numeric"')}<button class="go pl" aria-label="Eintragen">+</button></form>`)
+  + row(G.sport.n, num(yv('sport')), 'von ' + G.sport.Y, sk(Math.min(1, yv('sport') / G.sport.Y), N, 'var(--sport)', pace('sport') / G.sport.Y), `<span>${plan('sport')}</span>`)
+  + row(G.bew.n, yv('bew'), 'von ' + G.bew.Y, sk(Math.min(1, yv('bew') / G.bew.Y), N, 'var(--bew)'), `<div class="sl">${['Praktikum 1', 'Praktikum 2'].map((x, i) => `<span class="${i < signed() ? 'on' : ''}">${x}${i < signed() ? ', unterschrieben' : ''}</span>`).join('')}</div>`)
+  + `<div class="dd">${C.dates.map(([n, s, d]) => { const x = dd(T, d); return `<section class="p ${x < 0 ? 'ov' : ''}"><div class="big n">${Math.max(0, x)}</div><h3>${esc(n)}</h3><span class="m">${esc(s)}</span></section>` }).join('')}</div>`;
+}
+
+/* ---------- Jahr ---------- */
+function jahr() {
+  const M = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'], n = Math.max(0, Math.min(YL(), doy() - 1)), V = {};
+  for (const d of days(Y0(), Y1())) if (d.q) V[d.day] = Math.round(d.p / d.q * 100);
+  const won = Object.entries(V).filter(([s, v]) => s < T && v >= 70).length;
+  const cell = (m, d) => { const s = `${C.year}-${P2(m)}-${P2(d)}`; if (iso(D(s)) != s) return '<u></u>'; const v = V[s], past = s < T && v != null, k = C.dates.find(q => q[2] == s); return `<i style="--c:${pc(phase(s).k)};${past ? `--v:${v >= 70 ? v : Math.max(24, v * .6)}%` : ''}" class="${past ? 'v' : s == T ? 'now' : ''} ${k ? 'k' : ''}" title="${fd(s)}${v != null ? ': ' + v + ' %' : ''}${k ? ': ' + esc(k[0]) : ''}"></i>` };
+  let sun = 0, we = 0; for (let x = T < Y0() ? Y0() : T; x <= Y1(); x = add(x, 1)) if (wd(x) == 6) sun++;
+  const nx = C.dates.find(q => q[2] > T); if (nx) for (let x = T; x < nx[2]; x = add(x, 1)) if (wd(x) == 5) we++;
+  const leg = [...new Map(C.phases.map(p => [p.k, p.n]))];
+  return `<section class="p"><div class="hd"><h2>${n ? `${won} von ${n} ${n == 1 ? 'Tag' : 'Tagen'} gewonnen` : doy() < 1 ? `Start in ${1 - doy()} ${doy() == 0 ? 'Tag' : 'Tagen'}` : 'Tag 1'}</h2></div><div class="mos" role="img" aria-label="${won} von ${n} Tagen gewonnen">${M.map((a, m) => `<span>${a}</span>${Array.from({ length: 31 }, (_, d) => cell(m + 1, d + 1)).join('')}`).join('')}</div><div class="leg">${leg.map(([k, a]) => `<span><i style="--c:${pc(k)}"></i>${esc(a)}</span>`).join('')}</div></section>
+  <div class="four">${[[Math.max(0, Math.min(YL(), YL() - doy())), 'Tage in ' + C.year], [sun, 'Sonntage in ' + C.year], nx ? [we, 'Wochenenden bis ' + nx[0]] : null, [left100().toLocaleString('de-DE'), 'Tage bis ' + C.life]].filter(Boolean).map(([a, b]) => `<section class="p"><div class="big n">${a}</div><span class="m">${esc(b)}</span></section>`).join('')}</div>
+  <section class="p zr"><div><h2>Leben</h2><div class="big n">${age()}<small>von ${C.life} Jahren</small></div></div><div>${sk(age() / C.life, innerWidth < 700 ? 50 : 100, 'var(--p2)')}</div></section>`;
+}
+
+/* ---------- Bewerbungen ---------- */
+function bewerbungen() {
+  const m = tab == 'm', r = apps(tab), w = r.filter(x => outc(x) == 'Pending').length, FF = m ? FM : FI, ST = m ? mst : stages, O = m ? mout : outs;
+  const fld = (x, [k, n, l, d], c = '') => `<label class="${c}">${n}<input class="f" id="d-${k}" data-c="fld" data-f="${k}" data-i="${x.id}" ${d ? `type="date" value="${esc(x[k] || '')}"` : `value="${esc(x[k] || '')}" autocomplete="off"`} ${l ? `list="l-${l}"` : ''}></label>`;
+  const cols = m ? [['prog', 'Program'], ['land', 'Country'], ['city', 'City'], ['dl', 'Deadline', sd], ['start', 'Start', 0, 'hx'], ['gmat', 'GMAT', 0, 'hx']] : [['fn', 'Function'], ['type', 'Type', 0, 'hx'], ['land', 'Country'], ['city', 'City'], ['date', 'Date', sd], ['ch', 'Channel', 0, 'hx'], ['term', 'Term', 0, 'hx']];
+  const val = (x, c) => c[2] ? c[2](x[c[0]]) : x[c[0]] || '';
+  return `<section class="p"><div class="tb">${[['a', 'Praktikum 1'], ['b', 'Praktikum 2'], ['m', 'Master']].map(([k, n]) => `<button class="b" data-a="tab" data-k="${k}" aria-pressed="${k == tab}">${n}</button>`).join('')}${r.length ? field('find', 'Suchen', '', 'type="search"') : ''}<span class="m">${r.length} gesamt, ${w} offen</span></div>
+  <form class="nw" id="fn">${m ? field('c-co', 'University') + field('c-prog', 'Program') + field('c-city', 'City', 'city') + '<button class="go">Eintragen</button>' : field('c-co', 'Company') + field('c-fn', 'Function', 'fn') + field('c-type', 'Type', 'type') + field('c-city', 'City', 'city') + field('c-land', 'Country', 'land') + field('c-ch', 'Channel', 'ch') + field('c-term', 'Term') + '<button class="go">Eintragen</button>'}</form>
+  ${r.length ? `<table><thead><tr><th scope="col">Outcome</th><th scope="col">Last stage</th><th scope="col">${FF[0][1]}</th>${cols.map(c => `<th scope="col" class="${c[3] || ''}">${c[1]}</th>`).join('')}<th></th></tr></thead><tbody>${r.map(x => { const o = outc(x), q = 30 - dd(x.last, T); return `<tr data-r="${esc(FF.map(([k]) => x[k] || '').concat(o, ST[x.stage]).join(' ').toLowerCase())}"><td><select class="${o}" data-c="out" data-i="${x.id}" aria-label="Outcome ${esc(x.co)}">${O.map(y => `<option ${y == o ? 'selected' : ''}>${y}</option>`).join('')}</select></td><td><select data-c="stage" data-i="${x.id}" aria-label="Last stage ${esc(x.co)}">${ST.map((y, j) => `<option value="${j}" ${j == x.stage ? 'selected' : ''}>${y}</option>`).join('')}</select></td><td class="co"><button class="cn" data-a="det" data-i="${x.id}" aria-expanded="${det == x.id}">${esc(x.co)}</button><small class="hs2">${esc(cols.map(c => val(x, c)).filter(Boolean).join(', '))}</small></td>${cols.map(c => `<td class="hs ${c[3] || ''} ${['type', 'land', 'city', 'dl', 'date', 'term', 'start'].includes(c[0]) ? 'nb' : ''}">${esc(val(x, c))}</td>`).join('')}<td class="mo"><button class="m" data-a="det" data-i="${x.id}" aria-label="Alle Angaben zu ${esc(x.co)}">${det == x.id ? '−' : '+'}</button></td></tr>${det == x.id ? `<tr class="tr2"><td colspan="${cols.length + 4}"><div class="det">${FF.map(f => fld(x, f, f[0] == 'note' ? m ? 'wd' : 'n3' : '')).join('')}${(m ? [1] : [1, 2, 3]).map(n => `<div class="iv">${m ? '' : n + '. '}Interview</div>${IV(n).map(f => fld(x, f)).join('')}`).join('')}${!m && o == 'Pending' ? `<p class="m wd">Wird in ${q} ${q == 1 ? 'Tag' : 'Tagen'} Ghosted, wenn sich nichts bewegt.</p>` : ''}<button class="b" data-a="rdel" data-i="${x.id}">Löschen</button></div></td></tr>` : ''}` }).join('')}</tbody></table>` : '<p class="m" style="padding-block:14px 6px">Noch keine Bewerbung.</p>'}
+  ${Object.entries(L).map(([k, v]) => `<datalist id="l-${k}">${v.split(',').map(o => `<option value="${esc(o)}">`).join('')}</datalist>`).join('')}</section>`;
+}
+const filter = () => { const v = $('#find')?.value.trim().toLowerCase() || ''; document.querySelectorAll('[data-r]').forEach(x => { x.hidden = !x.dataset.r.includes(v); if (x.nextElementSibling?.classList.contains('tr2')) x.nextElementSibling.hidden = x.hidden }) };
+
+/* ---------- Konto, Anmelden, Start ---------- */
+const pick = '<input type="file" id="file" accept=".json,application/json" hidden>';
+function konto() {
+  const s = S.status(), n = s.dirty, at = s.ok ? new Date(s.ok).toLocaleString('de-DE', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'noch nie';
+  if (s.state == 'auth') return `<form class="gate" id="fl">${loginForm}<p class="m">Deine Einträge sind auf diesem Gerät sicher und werden nach dem Anmelden abgeglichen.</p></form>`;
+  return `<div class="ko"><section class="p"><h2>Abgleich</h2><p>Zuletzt: ${at}${n ? `<br>${n} ${n == 1 ? 'Änderung wartet' : 'Änderungen warten'}` : ''}</p><button class="b" data-a="sync">Jetzt abgleichen</button></section>
+  <section class="p"><h2>Hell und dunkel</h2><div>${[['auto', 'Nach Sonne'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([k, l]) => `<button class="b" data-a="theme" data-k="${k}" aria-pressed="${theme == k}">${l}</button>`).join('')}</div></section>
+  <section class="p"><h2>Sicherung</h2><p class="m">Eine Datei mit allen deinen Daten.</p><button class="b" data-a="exp">Speichern</button><button class="b" data-a="file">Laden</button>${pick}</section>
+  <section class="p"><h2>Konto</h2><p class="m">${esc(s.email)}</p><button class="b" data-a="out">${sure == 'out' ? n ? `Ja, ${n} nicht gesicherte verwerfen` : 'Ja, abmelden' : 'Abmelden'}</button></section></div>`;
+}
+const loginForm = `<h2>Anmelden</h2><input class="f" id="em" type="email" autocomplete="username" placeholder="E-Mail" aria-label="E-Mail" required><input class="f" id="pw" type="password" autocomplete="current-password" placeholder="Passwort" aria-label="Passwort" required><button class="go" id="lg">Anmelden</button><p class="err" id="er" role="alert"></p>`;
+const gate = () => !S.configured() ? '<div class="gate"><h2>Noch nicht verbunden</h2><p>In config.js fehlen Adresse und Schlüssel der Datenbank.</p></div>'
+  : !S.loggedIn() ? `<form class="gate" id="fl">${loginForm}</form>`
+  : !S.synced() ? '<div class="gate"><h2>Daten werden geladen</h2><button class="b" data-a="sync">Erneut versuchen</button></div>'
+  : `<div class="gate"><h2>Startdatei laden</h2><p>Deine Ziele, Termine und Sprüche kommen aus der Datei start.json.</p><button class="go" data-a="file">Datei wählen</button>${pick}</div>`;
+
+/* ---------- Zeichnen ---------- */
+const typing = () => document.activeElement?.matches?.('input:not([type=file]),select');
+function draw(focus) {
+  clearTimeout(dt); pending = false; C = S.loggedIn() ? S.get('cfg') : null; document.body.classList.toggle('nologin', !C); light();
+  if (!C) { $('#dt').textContent = '2027'; document.title = '2027'; $('#qm').hidden = true; $('#app').innerHTML = gate(); return }
+  const keep = [...document.querySelectorAll('[data-keep]')].filter(e => e.value).map(e => [e.id, e.value]);
+  document.title = C.name + ' ' + C.year; $('#dt').textContent = fd(T, { weekday: innerWidth < 900 ? 'short' : 'long', day: 'numeric', month: 'long' });
+  document.querySelectorAll('.nv').forEach(n => n.innerHTML = [['heute', 'Heute'], ['ziele', 'Ziele'], ['bewerbungen', 'Bewerbungen'], ['jahr', 'Jahr'], ['geld', 'Geld']].map(([k, l]) => `<button data-a="view" data-k="${k}" ${k == view ? 'aria-current="page"' : ''}>${l}</button>`).join(''));
+  $('#app').innerHTML = { heute, ziele, bewerbungen, jahr, konto }[view]();
+  for (const [id, v] of keep) { const e = document.getElementById(id); if (e?.matches('[data-keep]')) e.value = v }
+  filter(); $('#q').textContent = $('#qm').textContent = quote(); $('#qm').hidden = view != 'heute'; year(); stat();
+  if (focus) document.querySelector(focus)?.focus({ preventScroll: true });
+}
+const later = () => { clearTimeout(dt); dt = setTimeout(() => typing() ? pending = true : draw(), 220) };
+const stat = () => { const s = S.status(); $('#sy').textContent = { full: 'Speicher voll', auth: 'Neu anmelden', off: 'Offline', busy: s.dirty ? 'Speichert' : 'Gespeichert' }[s.state] || (s.dirty ? 'Speichert' : 'Gespeichert') };
+function year(all = 1) {
+  if (!C) return; const n = real(), f = Math.max(0, Math.min(100, (n - new Date(C.year, 0, 1)) / (YL() * DAY) * 100)), k = 1 - doy();
+  $('#yt').innerHTML = `<span><b class="n">${f.toLocaleString('de-DE', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} %</b> vorbei</span> <span>&ensp;${k > 0 ? `Start in <b>${k}</b> ${k == 1 ? 'Tag' : 'Tagen'}` : `<b>${Math.max(0, YL() - doy())}</b> Tage`}</span>`;
+  if (!all) return; const s = innerWidth < 900 ? 5 : 1, c = Math.ceil(doy() / s); $('#yr').innerHTML = Array.from({ length: Math.ceil(YL() / s) }, (_, i) => `<i class="${i + 1 < c ? 'y' : i + 1 == c ? 'k' : ''}" style="--c:${pc(phase(add(Y0(), i * s)).k)}"></i>`).join('');
+}
+/* Hell und dunkel nach Sonnenstand am Ort der aktuellen Phase */
+const sun = (d, [la, lo]) => { const r = Math.PI / 180, s = x => Math.sin(x * r), j = Math.round(d / DAY + 2440587.5 - 2451545 - .0009 + lo / 360) + .0009 - lo / 360, M = 357.5291 + .98560028 * j, L = M + 1.9148 * s(M) + .02 * s(2 * M) + .0003 * s(3 * M) + 282.9372, tr = j + .0053 * s(M) - .0069 * s(2 * L), de = Math.asin(s(L) * s(23.4397)), w = Math.acos((s(-.833) - s(la) * Math.sin(de)) / (Math.cos(la * r) * Math.cos(de))) / r / 360, U = x => new Date((x + 2451545 - 2440587.5) * DAY); return [U(tr - w), U(tr + w)] };
+const light = () => {
+  const n = real(); let t = theme; if (t == 'auto') { if (C) { const [a, b] = sun(n, phase(iso(n)).geo); t = n >= a && n < b ? 'light' : 'dark' } else t = matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light' }
+  document.documentElement.dataset.theme = t; $('meta[name=theme-color]').content = t == 'dark' ? '#070708' : '#ffffff'; $('#th').textContent = { auto: 'Auto', light: 'Hell', dark: 'Dunkel' }[theme];
+};
+
+/* ---------- Eingaben ---------- */
+const COUNTS = ['td', 'frog', 'del', 'sug', 'hab', 'odel', 'undo'];
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-a]'); if (!b) return; const { a, i, k, h, s } = b.dataset; let fo = `[data-a="${a}"]${h ? `[data-h="${h}"]` : ''}${i ? `[data-i="${i}"]` : ''}${k ? `[data-k="${k}"]` : ''}`;
+  if (a == 'file') return $('#file').click();
+  if (a == 'sync') { await S.sync(); return draw() }
+  if (a == 'theme') { theme = k || { auto: 'light', light: 'dark', dark: 'auto' }[theme]; try { localStorage.setItem('os27.theme', theme) } catch {} return C ? draw(fo) : light() }
+  if (a == 'exp') return backup();
+  if (a == 'out') { if (sure != 'out') { sure = 'out'; setTimeout(() => { if (sure) { sure = ''; if (view == 'konto') later() } }, 5000); return draw(fo) } sure = ''; S.logout(); view = 'heute'; return draw() }
+  const t = i && S.get(i);
+  if (a == 'view') { if (k == 'geld') return say('Geld kommt im Januar mit deinen Kontoauszügen.'); view = k; open = det = ''; scrollTo(0, 0) }
+  if (a == 'td' && t) S.put(i, { ...t, d: t.d ? null : T });
+  if (a == 'open') open = open == i ? '' : i;
+  if (a == 'frog' && t) { for (const x of list()) if (x.f && x.id != i) S.put(x.id, { ...x, f: null }); S.put(i, { ...t, f: T }); open = '' }
+  if (a == 'del') { const o = S.del(i); open = ''; say('Gelöscht.', () => S.put(i, o)); fo = '' }
+  if (a == 'sug') { addTodo(JSON.parse(s)); fo = '' }
+  if (a == 'add') { if (k == 'bew') { quick = !quick; fo = '#qc' } else setW(k, wv(k) + 1) }
+  if (a == 'sub') setW(k, wv(k) - 1);
+  if (a == 'tab') { tab = k; det = ''; document.querySelectorAll('[data-keep]').forEach(x => x.value = '') }
+  if (a == 'det') det = det == i ? '' : i;
+  if (a == 'rdel') { const o = S.del(i); det = ''; say(o.co + ' gelöscht.', () => S.put(i, o)); fo = '' }
+  if (a == 'setf') { view = 'ziele'; scrollTo(0, 0); fo = '#fr0' }
+  if (a == 'zadd') setTarget(k, Math.min(168, target(k) + 1));
+  if (a == 'zsub') setTarget(k, Math.max(isOwn(k) ? 1 : 0, target(k) - 1));
+  if (a == 'odel') { const o = S.del(k); say(o.n + ' gelöscht.', () => S.put(k, o)); fo = '' }
+  if (a == 'hab') {
+    if (i == T && h == 0) { const f = frog(); if (f) S.put(f.id, { ...f, d: f.d ? null : T }); else say('Leg zuerst einen Frog fest.') }
+    else { const d = day(i), n = [...d.h], y = n[h] ? 0 : 1; for (let j = 0; j < C.habits.length; j++) n[j] = n[j] || 0; n[h] = y; S.put('day:' + i, { ...d, h: n, ...(i != T ? { q: d.q || C.habits.length, p: Math.max(0, (d.q ? d.p : n.filter(Boolean).length - (y ? 1 : -1)) + (y ? 1 : -1)) } : {}) }) }
+  }
+  if (a == 'undo') { undo?.(); undo = null; $('#msg').hidden = true; fo = '' }
+  if (COUNTS.includes(a)) stamp();
+  draw(fo);
+});
+document.addEventListener('change', async e => {
+  const { c, i, k, f } = e.target.dataset, v = e.target.value;
+  if (e.target.id == 'file') { const x = e.target.files[0]; if (!x) return; try { const n = S.restore(await x.text()); view = 'heute'; draw(); say(`${n} ${n == 1 ? 'Eintrag' : 'Einträge'} geladen.`) } catch { say('Das ist keine passende Datei.') } return }
+  if (!c) return;
+  if (c == 'val') { const n = parseFloat(v.replace(',', '.')); if (n >= 0 && n <= 168) setW(k, k == 'gmat' ? Math.round(n * 4) / 4 : Math.round(n)); return later() }
+  if (c == 'z') { const n = Math.round(parseFloat(v.replace(',', '.'))); if (n >= (isOwn(k) ? 1 : 0) && n <= 168) setTarget(k, n); return later() }
+  if (c == 'fr0') { const w = v.trim(), o = frog(); if (w) { if (o) { if (o.t != w) S.put(o.id, { c: o.c, d: o.d, f: T, ...mk(w) }) } else addTodo({ ...mk(w), f: T }); say('Steht auf Heute.') } else if (o) { for (const x of list()) if (x.f && x.id != o.id) S.put(x.id, { ...x, f: null }); S.del(o.id); say('Gelöscht.', () => S.put(o.id, o)) } stamp(); return later() }
+  if (c == 'fr1') { const w = v.trim(), o = tomorrow(), f = add(T, 1); if (w) { if (o) { if (o.t != w) S.put(o.id, { c: o.c, f, ...mk(w) }) } else addTodo({ ...mk(w), f }); say('Steht morgen auf Heute.') } else if (o) S.del(o.id); return later() }
+  const r = S.get(i); if (!r) return;
+  if (c == 'out') { S.put(i, { ...r, out: v, ...(v == 'Pending' ? { last: T } : {}) }); return draw() }
+  if (c == 'stage') { S.put(i, { ...r, stage: +v, last: T, out: outc({ ...r }) == 'Ghosted' ? 'Pending' : r.out, ...(r.tab == 'm' && v == 2 && !r.date ? { date: T } : {}) }); return draw() }
+  if (c == 'fld') {
+    if ((f == 'co' && !v.trim()) || (f == 'date' && !v && r.tab != 'm')) { e.target.value = r[f]; return }
+    const n = { ...r, [f]: v.trim() }; if (f == 'date' && r.tab != 'm' && (r.last == r.date || r.last < v)) n.last = v;
+    if (f == 'city' && !r.land && landOf(v)) { n.land = landOf(v); const l = $('#d-land'); if (l) l.value = n.land }
+    S.put(i, n); pending = true;
+  }
+});
+document.addEventListener('focusin', e => { if (['val', 'z'].includes(e.target.dataset?.c)) e.target.select() });
+document.addEventListener('focusout', () => setTimeout(() => { if (pending && !typing()) draw() }, 220));
+document.addEventListener('input', e => { if (e.target.id == 'find') filter() });
+document.addEventListener('keydown', e => { if (e.key == 'Enter' && e.target.dataset?.c && e.target.matches('input')) e.target.blur() });
+document.addEventListener('submit', async e => {
+  e.preventDefault(); const id = e.target.id, g = x => $('#' + x)?.value.trim() || '', clear = () => e.target.querySelectorAll('[data-keep]').forEach(x => x.value = '');
+  if (id == 'fl') {
+    $('#lg').disabled = true; $('#er').textContent = '';
+    try { await S.login(g('em'), $('#pw').value); view = 'heute'; draw() }
+    catch (x) { $('#lg').disabled = false; $('#er').textContent = /invalid/i.test(x.message) ? 'E-Mail oder Passwort stimmt nicht.' : 'Keine Verbindung. Versuch es gleich noch einmal.' }
+    return;
+  }
+  if (id == 'ft') { const v = g('nt'); if (!v) return; addTodo(mk(v)); clear(); stamp(); draw('#nt') }
+  if (id == 'fo') { const n = g('on'); if (!n) return; S.put('own:' + S.uid(), { n, z: Math.min(99, Math.max(1, parseInt(g('oz')) || 1)), c: Date.now() }); clear(); draw('#on') }
+  if (id == 'fq') { const co = g('qc'); if (!co) return; addApp({ tab: 'a', co, ch: 'E-Mail', date: T, term: C.term }); clear(); say(co + ' steht jetzt unter Bewerbungen.'); draw('#qc') }
+  if (id == 'fn') { const co = g('c-co'); if (!co) return; const x = { tab, co, city: g('c-city'), land: g('c-land') || landOf(g('c-city')) }; const n = addApp(tab == 'm' ? { ...x, prog: g('c-prog'), start: C.start } : { ...x, fn: g('c-fn'), type: g('c-type'), ch: g('c-ch') || 'E-Mail', term: g('c-term') || (tab == 'a' ? C.term : ''), date: T }); if (tab == 'm') det = n; clear(); draw(tab == 'm' ? '#d-dl' : '#c-co') }
+  if (id == 'fp') { const v = +g('pv'); if (v >= 205 && v <= 805 && v % 10 == 5) { S.put('test:' + S.uid(), { v, d: T, c: Date.now() }); clear(); draw() } else say('Ein GMAT-Ergebnis liegt zwischen 205 und 805 und endet auf 5.') }
+});
+async function backup() {
+  const name = `2027-Sicherung-${T}.json`, file = new File([S.backup()], name, { type: 'application/json' });
+  if (/iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 && navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }) } catch {} return }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+/* ---------- Start ---------- */
+/* Beim Tippen nicht stören. Ein leeres Feld ohne Eingabe darf neu gezeichnet werden und behält den Cursor. */
+const refresh = () => { const e = document.activeElement; if (!typing()) draw(); else if (e.matches('[data-keep]') && !e.value) draw('#' + e.id); else pending = true };
+S.listen(refresh, () => { if (C) { stat(); if (view == 'konto' && !typing() && S.status().state != 'busy') later() } });
+const tick = () => { const n = day0(); if (n != T) { T = n; open = ''; refresh() } else if (pending && !typing()) draw(); light() };
+draw(); S.sync().then(() => { if (!C) draw() });
+setInterval(() => { if (!document.hidden) year(0) }, 1000); setInterval(tick, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tick() });
+let iw = innerWidth; addEventListener('resize', () => { if ([700, 900].some(b => (iw < b) != (innerWidth < b))) refresh(); iw = innerWidth });
+navigator.storage?.persist?.();
+if ('serviceWorker' in navigator) {
+  const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !typing()) location.reload() });
+}
+
+/* ---------- Sterne: ruhig, nur im Dunkeln ---------- */
+const c = $('#sky'), x = c.getContext('2d'), still = matchMedia('(prefers-reduced-motion:reduce)').matches, st = Array.from({ length: 170 }, () => ({ x: Math.random(), y: Math.random(), z: .25 + Math.random() ** 3, p: Math.random() * 6.28 }));
+const sky = t => {
+  if (!still) setTimeout(() => requestAnimationFrame(sky), document.documentElement.dataset.theme == 'dark' ? 45 : 1000);
+  const r = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight; if (c.width != Math.round(W * r) || c.height != Math.round(H * r)) { c.width = Math.round(W * r); c.height = Math.round(H * r) }
+  x.setTransform(r, 0, 0, r, 0, 0); x.clearRect(0, 0, W, H); if (document.documentElement.dataset.theme != 'dark') return;
+  const n = W < 700 ? 90 : 170; for (let i = 0; i < n; i++) { const s = st[i], X = ((s.x + t * 1.6e-6 * s.z) % 1) * W, Y = ((s.y + t * .5e-6 * s.z) % 1) * H; x.globalAlpha = (.3 + .7 * s.z) * (.72 + .28 * Math.sin(t * .0009 + s.p)); x.fillStyle = '#fff'; x.beginPath(); x.arc(X, Y, .5 + s.z * 1.15, 0, 6.3); x.fill() } x.globalAlpha = 1;
+};
+requestAnimationFrame(sky); if (still) addEventListener('resize', () => requestAnimationFrame(sky));
+}
