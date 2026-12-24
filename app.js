@@ -10,6 +10,7 @@ const dd = (a, b) => Math.round((D(b) - D(a)) / DAY), add = (s, n) => { const d 
 const TEST = location.hostname == '127.0.0.1' && localStorage.getItem('os27.now');
 const real = () => TEST ? new Date(TEST) : new Date(), day0 = () => iso(new Date(real() - 3 * 36e5));
 let T = day0();
+if (location.hostname == '127.0.0.1') document.documentElement.dataset.bg = localStorage.getItem('os27.bg') || ''; /* nur Vorschau */
 const wd = (s = T) => (D(s).getDay() + 6) % 7, mon = () => add(T, -wd());
 const num = x => (Math.round(x * 4) / 4).toLocaleString('de-DE'), fd = (s, o = { day: 'numeric', month: 'long' }) => D(s).toLocaleDateString('de-DE', o), sd = s => s ? fd(s, { day: '2-digit', month: '2-digit' }) : '';
 
@@ -74,9 +75,12 @@ const addApp = x => { const id = 'app:' + S.uid(); S.put(id, { stage: 0, out: 'P
 /* ---------- Bausteine ---------- */
 const say = (t, f) => { undo = f || null; const m = $('#msg'); m.textContent = t; if (f) { const b = document.createElement('button'); b.textContent = 'Rückgängig'; b.dataset.a = 'undo'; m.append(b) } m.hidden = false; clearTimeout(mt); mt = setTimeout(() => m.hidden = true, f ? 6000 : 2600) };
 const HC = { gmat: 'var(--hg)', sport: 'var(--hs)', bew: 'var(--hb)' }, cv = k => NAME[k] ? `var(--${k})` : 'var(--ink)', col = k => valid(k) ? `--c:${cv(k)}` : '', pc = k => /^p[0-3]$/.test(k) ? `var(--${k})` : 'var(--p0)';
+const ICON = { heute: '<circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.3l2.6 2.5 4.9-5.4"/>', ziele: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.3"/><circle cx="12" cy="12" r=".6"/>', bewerbungen: '<rect x="3.5" y="7.5" width="17" height="12" rx="3"/><path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5M3.5 12.5h17"/>', jahr: '<rect x="4" y="5" width="16" height="15" rx="3.5"/><path d="M4 10h16M8.5 3v3.5M15.5 3v3.5"/>', geld: '<path d="M5 19v-5M10 19V9M15 19v-7M20 19V5"/>' };
 const hrs = v => num(v) + (v == 1 ? ' Stunde' : ' Stunden');
 const chk = '<i><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.3 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></i>';
 const sk = (p, n, c, soll, l = '') => `<div class="sk" style="${c ? `--c:${c}` : ''}" role="img" aria-label="${l || Math.round(p * 100) + ' Prozent'}">${Array.from({ length: n }, (_, i) => `<i class="${i < Math.round(p * n) || (!i && p > 0) ? 'y' : ''} ${soll != null && i == Math.min(n - 1, Math.round(soll * n)) ? 'k' : ''}"></i>`).join('')}</div>`;
+/* Bogen aus Strichen */
+const arc = (p, n, soll, l) => `<svg class="arc" viewBox="0 0 240 124" role="img" aria-label="${l}">${Array.from({ length: n }, (_, i) => { const a = Math.PI * (1 - i / (n - 1)), k = i == Math.round(soll * (n - 1)), q = r => `${(120 + r * Math.cos(a)).toFixed(1)}" y`, y = r => (120 - r * Math.sin(a)).toFixed(1), [r1, r2] = k ? [90, 119] : [96, 114]; return `<line class="${i < Math.round(p * n) || (!i && p > 0) ? 'y' : ''} ${k ? 'k' : ''}" x1="${q(r1)}1="${y(r1)}" x2="${q(r2)}2="${y(r2)}"/>` }).join('')}</svg>`;
 const units = (v, z, c) => { const n = Math.min(168, Math.max(z, Math.ceil(v))), i = f => Array.from({ length: n }, (_, i) => `<i class="${i >= z ? 'x' : v >= i + 1 ? 'y' : v > i ? 'half' : ''}"></i>`).join(''); return z <= 10 && n <= 20 ? `<div class="seg" style="--c:${c}" role="img" aria-label="${num(v)} von ${num(z)}">${i()}</div>` : `<div class="sk" style="--c:${c};--h:52px;--b:${n < 22 ? 7 : n < 45 ? innerWidth < 700 ? 4 : 5 : 2}px" role="img" aria-label="${num(v)} von ${num(z)}">${i()}</div>` };
 const field = (id, n, l, x = '') => `<input class="f" id="${id}" data-keep aria-label="${n}" placeholder="${n}" ${l ? `list="l-${l}"` : ''} autocomplete="off" ${x}>`;
 
@@ -87,7 +91,7 @@ function heute() {
   ${open == t.id ? `<div class="ac"><button class="b" data-a="frog" data-i="${t.id}">Als Frog</button><button class="b" data-a="del" data-i="${t.id}">Löschen</button></div>` : ''}</div>`;
   const sug = goals().filter(k => wv(k) < target(k) && !l.some(t => t.k == k && !t.d)).map(k => { const r = target(k) - wv(k), v = k == 'gmat' ? Math.min(16, Math.ceil(r / left * 2) / 2) : k == 'bew' ? Math.ceil(r / left) : 1; return { k, v, t: k == 'gmat' ? hrs(v) + ' GMAT' : k == 'bew' ? v + (v == 1 ? ' Bewerbung' : ' Bewerbungen') : nameOf(k) } });
   const W = [...Array(7)].map((_, i) => add(mon(), i));
-  return `<section class="hero" style="--hc:${HC[f?.k] || 'var(--hn)'}"><div>${f ? `<button class="ck" role="checkbox" aria-checked="${!!f.d}" aria-label="${esc(f.t)} abhaken" data-a="td" data-i="${f.id}">${chk}</button><div><small>Eat the frog</small><button class="ft ${f.d ? 'done' : ''}" data-a="setf" title="Frog ändern">${esc(f.t)}</button></div>` : '<span></span><button class="ft" data-a="setf">Frog festlegen</button>'}<div class="sc"><div class="big n">${s.p}<small>%</small></div><p>${s.need ? `noch ${s.need} ${s.need == 1 ? 'Punkt' : 'Punkte'}` : 'Tag gewonnen'}</p></div></div>${sk(s.p / 100, innerWidth < 700 ? 40 : 60, '#fff', .7, s.p + ' Prozent, gewonnen ab 70')}</section>
+  return `<section class="hero" style="--hc:${HC[f?.k] || 'var(--hn)'}"><div>${f ? `<button class="ck" role="checkbox" aria-checked="${!!f.d}" aria-label="${esc(f.t)} abhaken" data-a="td" data-i="${f.id}">${chk}</button><div><small>Eat the frog</small><button class="ft ${f.d ? 'done' : ''}" data-a="setf" title="Frog ändern">${esc(f.t)}</button></div>` : '<span></span><button class="ft" data-a="setf">Frog festlegen</button>'}<div class="sc">${arc(s.p / 100, 41, .7, s.p + ' Prozent, gewonnen ab 70')}<div class="big n">${s.p}<small>%</small></div><p>${s.need ? `noch ${s.need} ${s.need == 1 ? 'Punkt' : 'Punkte'}` : 'Tag gewonnen'}</p></div></div></section>
   <div class="home"><section class="p"><div class="hd"><h2>To-dos</h2></div>
   ${l.filter(t => t.id != f?.id).sort((a, b) => !!a.d - !!b.d).map(row).join('')}
   <form class="add" id="ft">${field('nt', 'Neues To-do')}<button class="go pl" aria-label="Hinzufügen">+</button></form>
@@ -161,7 +165,7 @@ function draw(focus) {
   if (!C) { $('#dt').textContent = '2027'; document.title = '2027'; $('#qm').hidden = true; $('#app').innerHTML = gate(); return }
   const keep = [...document.querySelectorAll('[data-keep]')].filter(e => e.value).map(e => [e.id, e.value]);
   document.title = C.name + ' ' + C.year; $('#dt').textContent = fd(T, { weekday: innerWidth < 900 ? 'short' : 'long', day: 'numeric', month: 'long' });
-  document.querySelectorAll('.nv').forEach(n => n.innerHTML = [['heute', 'Heute'], ['ziele', 'Ziele'], ['bewerbungen', 'Bewerbungen'], ['jahr', 'Jahr'], ['geld', 'Geld']].map(([k, l]) => `<button data-a="view" data-k="${k}" ${k == view ? 'aria-current="page"' : ''}>${l}</button>`).join(''));
+  document.querySelectorAll('.nv').forEach(n => n.innerHTML = [['heute', 'Heute'], ['ziele', 'Ziele'], ['bewerbungen', 'Bewerbungen'], ['jahr', 'Jahr'], ['geld', 'Geld']].map(([k, l]) => `<button data-a="view" data-k="${k}" ${k == view ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg><span>${l}</span></button>`).join(''));
   $('#app').innerHTML = { heute, ziele, bewerbungen, jahr, konto }[view]();
   for (const [id, v] of keep) { const e = document.getElementById(id); if (e?.matches('[data-keep]')) e.value = v }
   filter(); $('#q').textContent = $('#qm').textContent = quote(); $('#qm').hidden = view != 'heute'; year(); stat();
@@ -178,7 +182,7 @@ function year(all = 1) {
 const sun = (d, [la, lo]) => { const r = Math.PI / 180, s = x => Math.sin(x * r), j = Math.round(d / DAY + 2440587.5 - 2451545 - .0009 + lo / 360) + .0009 - lo / 360, M = 357.5291 + .98560028 * j, L = M + 1.9148 * s(M) + .02 * s(2 * M) + .0003 * s(3 * M) + 282.9372, tr = j + .0053 * s(M) - .0069 * s(2 * L), de = Math.asin(s(L) * s(23.4397)), w = Math.acos((s(-.833) - s(la) * Math.sin(de)) / (Math.cos(la * r) * Math.cos(de))) / r / 360, U = x => new Date((x + 2451545 - 2440587.5) * DAY); return [U(tr - w), U(tr + w)] };
 const light = () => {
   const n = real(); let t = theme; if (t == 'auto') { if (C) { const [a, b] = sun(n, phase(iso(n)).geo); t = n >= a && n < b ? 'light' : 'dark' } else t = matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light' }
-  document.documentElement.dataset.theme = t; $('meta[name=theme-color]').content = t == 'dark' ? '#070708' : '#ffffff'; $('#th').textContent = { auto: 'Auto', light: 'Hell', dark: 'Dunkel' }[theme];
+  document.documentElement.dataset.theme = t; $('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--b0').trim(); $('#th').textContent = { auto: 'Auto', light: 'Hell', dark: 'Dunkel' }[theme];
 };
 
 /* ---------- Eingaben ---------- */
@@ -274,7 +278,7 @@ if ('serviceWorker' in navigator) {
 /* ---------- Sterne: ruhig, nur im Dunkeln ---------- */
 const c = $('#sky'), x = c.getContext('2d'), still = matchMedia('(prefers-reduced-motion:reduce)').matches, st = Array.from({ length: 170 }, () => ({ x: Math.random(), y: Math.random(), z: .25 + Math.random() ** 3, p: Math.random() * 6.28 }));
 const sky = t => {
-  if (!still) setTimeout(() => requestAnimationFrame(sky), document.documentElement.dataset.theme == 'dark' ? 45 : 1000);
+  if (!still) setTimeout(() => requestAnimationFrame(sky), document.documentElement.dataset.theme == 'dark' ? 90 : 1000);
   const r = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight; if (c.width != Math.round(W * r) || c.height != Math.round(H * r)) { c.width = Math.round(W * r); c.height = Math.round(H * r) }
   x.setTransform(r, 0, 0, r, 0, 0); x.clearRect(0, 0, W, H); if (document.documentElement.dataset.theme != 'dark') return;
   const n = W < 700 ? 90 : 170; for (let i = 0; i < n; i++) { const s = st[i], X = ((s.x + t * 1.6e-6 * s.z) % 1) * W, Y = ((s.y + t * .5e-6 * s.z) % 1) * H; x.globalAlpha = (.3 + .7 * s.z) * (.72 + .28 * Math.sin(t * .0009 + s.p)); x.fillStyle = '#fff'; x.beginPath(); x.arc(X, Y, .5 + s.z * 1.15, 0, 6.3); x.fill() } x.globalAlpha = 1;
