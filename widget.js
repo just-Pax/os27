@@ -41,7 +41,7 @@ const cfg = () => rows.cfg?.data, day = () => ({ g: 0, s: 0, o: {}, h: [], ...ro
 const from = t => (t.f || '') > (t.a || '') ? t.f : t.a || '', todos = () => Object.values(rows).filter(r => r.id.startsWith('todo:') && r.data).map(r => ({ ...r.data, id: r.id })).sort((a, b) => a.c - b.c);
 const list = () => todos().filter(t => t.d ? t.d == T : from(t) <= T), frog = () => { const l = list().filter(t => t.f); return l.find(t => t.f == T) || l.sort((a, b) => b.f.localeCompare(a.f))[0] };
 const rest = () => { const f = frog(); return list().filter(t => t.id != f?.id).sort((a, b) => !!a.d - !!b.d) };
-const score = () => { const w = t => ['gmat', 'sport', 'bew'].includes(t.k) || rows[t.k] ? 2 : 1, l = list(), n = cfg().habits.length, s = (a, f) => a.reduce((x, t) => x + f(t), 0); return { q: s(l, w) + n, p: s(l, t => t.d ? w(t) : 0) + (frog()?.d ? 1 : 0) + day().h.slice(1, n).filter(Boolean).length } };
+const score = () => { const l = list(), f = frog(), r = rest(), q = r.length ? r.filter(t => t.d).length / r.length : 0; return { q: l.length ? 100 : 0, p: Math.round(!f ? q * 100 : !r.length ? (f.d ? 100 : 0) : (f.d ? 50 : 0) + q * 50) } };
 const stamp = () => { const d = day(), h = [...d.h]; h[0] = frog()?.d ? 1 : 0; for (let i = 0; i < cfg().habits.length; i++) h[i] = h[i] || 0; return ['day:' + T, { ...d, h, ...score() }] };
 const put = async (id, data) => { rows[id] = { id, ts: rows[id]?.ts || 0, data }; await save([[id, data], stamp()]) };
 const tick = async id => { const t = rows[id]?.data; if (t) await put(id, { ...t, d: t.d ? null : T }) };
@@ -54,23 +54,51 @@ const when = () => {
 };
 
 /* ---------- Aussehen ---------- */
-const F = Font, W = new Color('#ffffff'), S = new Color('#ffffff', .66), LOW = new Color('#ffffff', .22), run = q => { const u = URLScheme.forRunningScript(); return u + (u.includes('?') ? '&' : '?') + q };
+/* Hell und dunkel nach dem Sonnenstand am Wohnort, Farben und Schmuck nach dem Anlass, beides wie in der App.
+   Wer es fest haben will, schreibt im Widget bei Parameter „hell“ oder „dunkel“. */
+const phase = s => { const p = cfg().phases; return p.find(x => s >= x.a && s <= x.b) || (s < p[0].a ? p[0] : p.at(-1)) };
+const easter = y => { const a = y % 19, b = y / 100 | 0, c = y % 100, d = (19 * a + b - (b >> 2) - ((b - ((b + 8) / 25 | 0) + 1) / 3 | 0) + 15) % 30, e = (32 + 2 * (b % 4) + 2 * (c >> 2) - d - c % 4) % 7, m = (a + 11 * d + 22 * e) / 451 | 0, n = d + e - 7 * m + 114; return `${y}-${P2(n / 31 | 0)}-${P2(n % 31 + 1)}` };
+const deco = () => { const m = T.slice(5), p = phase(T); return m == cfg().born.slice(5) ? 'bday' : m >= '12-12' && m <= '12-26' ? 'xmas' : m == '12-31' || m == '01-01' ? 'ny' : cfg().dates.some(d => d[2] == T) ? 'mile' : Math.abs(dd(easter(+T.slice(0, 4)), T) + .5) < 2 ? 'egg' : m >= '10-28' && m <= '10-31' ? 'hallo' : p.k == 'p2' ? 'rain' : p.geo[0] < 10 ? 'sea' : p.k == 'p3' && m < '12' ? 'fall' : '' };
+const tag = () => {
+  const v = String(args.widgetParameter || '').trim().toLowerCase(); if (v == 'hell' || v == 'dunkel') return v == 'hell';
+  const d = new Date(), [la, lo] = phase(iso(d)).geo, r = Math.PI / 180, s = x => Math.sin(x * r), j = Math.round(d / 864e5 + 2440587.5 - 2451545 - .0009 + lo / 360) + .0009 - lo / 360, M = 357.5291 + .98560028 * j, L = M + 1.9148 * s(M) + .02 * s(2 * M) + .0003 * s(3 * M) + 282.9372, tr = j + .0053 * s(M) - .0069 * s(2 * L), de = Math.asin(s(L) * s(23.4397)), w = Math.acos((s(-.833) - s(la) * Math.sin(de)) / (Math.cos(la * r) * Math.cos(de))) / r / 360, x = d / 864e5 + 2440587.5 - 2451545;
+  return x >= tr - w && x < tr + w;
+};
+const GOLD = [['#ffe2a0', '#fff3d8', '#dbe8ff'], ['#54400f', '#17244b', '#060d22']], FARBEN = { '': [['#b4d1ff', '#e2eeff', '#fdebe1'], ['#1c3f8f', '#0c1d47', '#060d22']], xmas: [['#b9e2ce', '#e3f0fb', '#ffe1c6'], ['#12503f', '#0b2347', '#1d1420']], ny: GOLD, mile: GOLD, bday: GOLD, egg: [['#c3eabd', '#fdf5d0', '#ffe0d8'], ['#195433', '#11304a', '#0a1526']], hallo: [['#ffc084', '#ffe3c6', '#fff2e4'], ['#642f08', '#241b2a', '#080d1c']], rain: [['#8fdae8', '#d8f4ee', '#ffdfbe'], ['#0d5670', '#083640', '#1c130c']], sea: [['#93e0dc', '#d9efff', '#e1f6e4'], ['#095d63', '#0b2f5e', '#04141f']], fall: [['#ffd6a2', '#fbeed4', '#e0eaff'], ['#50350f', '#1b2442', '#070d20']] };
+const mix = (a, b, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('');
+let W = new Color('#ffffff'), S = new Color('#ffffff', .66), LOW = new Color('#ffffff', .22);
+/* Runder Strich als Fläche, damit er überall gleich aussieht */
+const strich = (c, x1, y1, x2, y2, b, f) => { const a = Math.atan2(y2 - y1, x2 - x1), p = []; for (const [x, y, s] of [[x2, y2, 0], [x1, y1, Math.PI]]) for (let k = 0; k <= 6; k++) { const w = a + s - Math.PI / 2 + k * Math.PI / 6; p.push(new Point(x + b / 2 * Math.cos(w), y + b / 2 * Math.sin(w))) } const h = new Path(); h.addLines(p); h.closeSubpath(); c.addPath(h); c.setFillColor(f); c.fillPath() };
+const schmuck = (w, fam) => {
+  const d = deco(), hell = tag(), K = FARBEN[d][hell ? 0 : 1]; if (hell) { W = new Color('#0a1a42'); S = new Color('#0a1a42', .68); LOW = new Color('#0a1a42', .2) }
+  w.setPadding(d == 'xmas' ? 22 : 16, 16, d == 'xmas' ? 14 : 16, 16);
+  if (!['xmas', 'ny', 'mile', 'hallo', 'egg', 'bday'].includes(d)) { const g = new LinearGradient(); g.colors = K.map(k => new Color(k)); g.locations = [0, .55, 1]; g.startPoint = new Point(0, 0); g.endPoint = new Point(.8, 1); w.backgroundGradient = g; return }
+  const B = fam == 'small' ? 158 : fam == 'extraLarge' ? 715 : 338, H = fam == 'small' || fam == 'medium' ? 158 : 354, c = new DrawContext(); c.size = new Size(B, H); c.opaque = true; c.respectScreenScale = true;
+  for (let y = 0; y < H; y++) { const t = y / H; c.setFillColor(new Color(t < .55 ? mix(K[0], K[1], t / .55) : mix(K[1], K[2], (t - .55) / .45))); c.fillRect(new Rect(0, y, B, 1)) }
+  const kreis = (x, y, r, f) => { c.setFillColor(f); c.fillEllipse(new Rect(x - r, y - r, 2 * r, 2 * r)) };
+  if (d == 'xmas') { const n = Math.round(B / 84), g = B / n, y = t => 1 + 40 * t * (1 - t); for (let i = 0; i < n; i++) { for (let k = 0; k < 12; k++) strich(c, (i + k / 12) * g, y(k / 12), (i + (k + 1) / 12) * g, y((k + 1) / 12), 1, new Color(hell ? '#0a1a42' : '#ffffff', .3)); for (const t of [.12, .31, .5, .69, .88]) { const x = (i + t) * g, z = y(t) + 2.5; kreis(x, z, 5.5, new Color('#ffb73d', hell ? .3 : .22)); kreis(x, z, 2.3, new Color(hell ? '#f0a01e' : '#ffd27a')) } } }
+  if (d == 'ny' || d == 'mile') for (let i = 0; i < 72; i++) { const a = i / 36 * Math.PI, R = Math.min(B * .62, H * .8) * (.62 + i * 29 % 11 * .035), x = B * .8, y = H * .2; strich(c, x + R * .42 * Math.cos(a), y + R * .42 * Math.sin(a), x + R * Math.cos(a), y + R * Math.sin(a), 1.8, new Color(hell ? '#d99a17' : '#ffcf6b', .2)) }
+  if (d == 'hallo') { const R = Math.min(B, H) * .72, f = new Color(hell ? '#7a3a06' : '#ffb066', .28), p = (i, r) => { const a = (90 + i * 15) * Math.PI / 180; return [B + r * Math.cos(a), r * Math.sin(a)] }; for (let i = 0; i < 7; i++) strich(c, B, 0, ...p(i, R), 1, f); for (const q of [.24, .42, .62, .84]) for (let i = 0; i < 6; i++) { const a = p(i, R * q), m = p(i + .5, R * q * .8), b = p(i + 1, R * q), z = t => [0, 1].map(k => a[k] * (1 - t) * (1 - t) + 2 * m[k] * t * (1 - t) + b[k] * t * t); for (let t = 0; t < 1; t += .25) strich(c, ...z(t), ...z(t + .25), 1, f) } }
+  if (d == 'egg') ['#f29b7a', '#6fbf8d', '#f0bf4c', '#6fa8e6'].forEach((f, i) => { c.setFillColor(new Color(f)); c.fillEllipse(new Rect(B - 42 - i * 19, H - 11 - i % 2 * 2, 17, 23)) });
+  if (d == 'bday') { const n = +T.slice(0, 4) - +cfg().born.slice(0, 4), g = Math.min(12, (B - 32) / (n - 1)), x0 = (B - g * (n - 1)) / 2; for (let i = 0; i < n; i++) { const k = fam == 'small', y = H - (k ? 3 + i % 2 : 7 + i % 3); strich(c, x0 + i * g, y, x0 + i * g, H + 3, 2, W); kreis(x0 + i * g, y - (k ? 3.4 : 4), k ? 1.6 : 1.9, new Color('#ffae2b')) } }
+  w.backgroundImage = c.getImage();
+};
+const F = Font, run = q => { const u = URLScheme.forRunningScript(); return u + (u.includes('?') ? '&' : '?') + q };
 const text = (p, s, font, c = W, n = 1) => { const t = p.addText(s); t.font = font; t.textColor = c; t.lineLimit = n; t.minimumScaleFactor = .85; return t };
 const icon = (p, on, size, n = on ? 'checkmark.circle.fill' : 'circle') => { const y = SFSymbol.named(n); y.applyFont(Font.mediumSystemFont(size)); const i = p.addImage(y.image); i.resizable = true; i.imageSize = new Size(size, size); i.tintColor = on ? W : S; return i };
 /* Tagesstand als Ring aus Strichen wie in der App. Der lange Strich steht bei 70 Prozent. */
 const ring = (p, d, size) => {
-  const { p: P, q } = score(), c = new DrawContext(), n = d < 70 ? 32 : 44, b = d < 70 ? 2.4 : 3, R = d / 2, len = d * .13; c.size = new Size(d, d); c.opaque = false; c.respectScreenScale = true;
+  const { p: P } = score(), c = new DrawContext(), n = d < 70 ? 32 : 44, b = d < 70 ? 2.4 : 3, R = d / 2, len = d * .13; c.size = new Size(d, d); c.opaque = false; c.respectScreenScale = true;
   for (let i = 0; i < n; i++) {
-    const a = i / n * 2 * Math.PI - Math.PI / 2, on = i < Math.round(P / q * n), m = i == Math.round(.7 * n), r1 = R - b / 2 - (m ? 0 : d * .025), r0 = R - d * .025 - len - (m ? d * .02 : 0), pts = [];
-    for (const [r, s] of [[r1, 0], [r0, Math.PI]]) for (let k = 0; k <= 6; k++) { const w = a + s - Math.PI / 2 + k * Math.PI / 6; pts.push(new Point(R + r * Math.cos(a) + b / 2 * Math.cos(w), R + r * Math.sin(a) + b / 2 * Math.sin(w))) }
-    const h = new Path(); h.addLines(pts); h.closeSubpath(); c.addPath(h); c.setFillColor(on || m ? W : LOW); c.fillPath();
+    const a = i / n * 2 * Math.PI - Math.PI / 2, on = i < Math.round(P / 100 * n), m = i == Math.round(.7 * n), r1 = R - b / 2 - (m ? 0 : d * .025), r0 = R - d * .025 - len - (m ? d * .02 : 0);
+    strich(c, R + r0 * Math.cos(a), R + r0 * Math.sin(a), R + r1 * Math.cos(a), R + r1 * Math.sin(a), b, on || m ? W : LOW);
   }
-  const s = p.addStack(); s.size = new Size(d, d); s.backgroundImage = c.getImage(); s.centerAlignContent(); s.addSpacer(); const z = Math.round(P / q * 100); text(s, z + '%', F.boldRoundedSystemFont(z > 99 ? size * .82 : size)); s.addSpacer(); return s;
+  const s = p.addStack(); s.size = new Size(d, d); s.backgroundImage = c.getImage(); s.centerAlignContent(); s.addSpacer(); text(s, P + '%', F.boldRoundedSystemFont(P > 99 ? size * .82 : size)); s.addSpacer(); return s;
 };
 const row = (p, id, on, s, font, size, pad, n = 1, sym) => { const r = p.addStack(); r.setPadding(pad, 0, pad, 0); r.centerAlignContent(); r.spacing = 10; r.url = run(id); icon(r, on, size, sym); text(r, s, font, on ? S : W, n); r.addSpacer(); return r };
 const build = fam => {
   const w = new ListWidget(), small = fam == 'small', lock = fam.startsWith('accessory'), big = fam == 'large' || fam == 'extraLarge'; w.url = run('auf=1'); w.refreshAfterDate = new Date(Date.now() + 15 * 6e4);
-  if (!lock) { const g = new LinearGradient(); g.colors = [new Color('#1c3f8f'), new Color('#0c1d47'), new Color('#060d22')]; g.locations = [0, .55, 1]; g.startPoint = new Point(0, 0); g.endPoint = new Point(.8, 1); w.backgroundGradient = g; w.setPadding(16, 16, 16, 16) }
+  if (!lock) { if (A && cfg()) schmuck(w, fam); else { w.backgroundColor = new Color('#0c1d47'); w.setPadding(16, 16, 16, 16) } }
   if (!A || !cfg()) { text(w, A ? 'Keine Verbindung' : 'Antippen und anmelden', F.semiboldRoundedSystemFont(lock ? 13 : 17), W, 3); return w }
   const f = frog(), R = rest(), left = R.filter(t => !t.d).length, name = f?.t || 'Frog festlegen', H = cfg().habits.map((t, i) => ['hab=' + i, !!day().h[i], t]).slice(1), info = (off ? 'Offline, ' : '') + when(), sym = f ? undefined : 'plus.circle';
   if (fam == 'accessoryInline') { text(w, f && !f.d ? f.t : left ? `${left} ${left == 1 ? 'To-do' : 'To-dos'} offen` : 'Alles erledigt', F.systemFont(12)); return w }
