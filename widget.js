@@ -86,11 +86,11 @@ const schmuck = (w, fam) => {
 const F = Font, run = q => { const u = URLScheme.forRunningScript(); return u + (u.includes('?') ? '&' : '?') + q };
 const text = (p, s, font, c = W, n = 1) => { const t = p.addText(s); t.font = font; t.textColor = c; t.lineLimit = n; t.minimumScaleFactor = .85; return t };
 const icon = (p, on, size, n = on ? 'checkmark.circle.fill' : 'circle') => { const y = SFSymbol.named(n); y.applyFont(Font.mediumSystemFont(size)); const i = p.addImage(y.image); i.resizable = true; i.imageSize = new Size(size, size); i.tintColor = on ? W : S; return i };
-/* Tagesstand als Ring aus Strichen wie in der App. Der lange Strich steht bei 70 Prozent. */
+/* Tagesstand als Ring aus Strichen wie in der App. Der lange Strich steht bei 75 Prozent. */
 const ring = (p, d, size) => {
   const { p: P } = score(), c = new DrawContext(), n = d < 70 ? 32 : 44, b = d < 70 ? 2.4 : 3, R = d / 2, len = d * .13; c.size = new Size(d, d); c.opaque = false; c.respectScreenScale = true;
   for (let i = 0; i < n; i++) {
-    const a = i / n * 2 * Math.PI - Math.PI / 2, on = i < Math.round(P / 100 * n), m = i == Math.round(.7 * n), r1 = R - b / 2 - (m ? 0 : d * .025), r0 = R - d * .025 - len - (m ? d * .02 : 0);
+    const a = i / n * 2 * Math.PI - Math.PI / 2, on = i < Math.round(P / 100 * n), m = i == Math.round(.75 * n), r1 = R - b / 2 - (m ? 0 : d * .025), r0 = R - d * .025 - len - (m ? d * .02 : 0);
     strich(c, R + r0 * Math.cos(a), R + r0 * Math.sin(a), R + r1 * Math.cos(a), R + r1 * Math.sin(a), b, on || m ? W : LOW);
   }
   const s = p.addStack(); s.size = new Size(d, d); s.backgroundImage = c.getImage(); s.centerAlignContent(); s.addSpacer(); text(s, P + '%', F.boldRoundedSystemFont(P > 99 ? size * .82 : size)); s.addSpacer(); return s;
