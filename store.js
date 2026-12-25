@@ -28,6 +28,8 @@ export const put = (id, data) => {
   meta.dirty[id] = 1; save(); clearTimeout(timer); timer = setTimeout(sync, 700);
 };
 export const del = id => { const old = get(id); put(id, null); return old };
+/* Alle Einträge löschen, Ziele, Termine und Sprüche behalten */
+export const wipe = () => { const ids = Object.keys(rows).filter(k => rows[k].d && k != 'cfg' && k != 'txt'); for (const k of ids) put(k, null); return ids.length };
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 /* ---------- Anmeldung ---------- */
@@ -60,6 +62,7 @@ const api = async (path, opt = {}, retry = true) => {
   if (!r.ok) throw new Error('http ' + r.status);
   return r;
 };
+export const rpc = async (name, body) => (await api('rpc/' + name, { method: 'POST', body: JSON.stringify(body) })).json();
 const pull = async () => {
   let changed = false, cur = meta.cur;
   const from = cur ? new Date(new Date(cur) - 15000).toISOString() : '1970-01-01T00:00:00Z';
@@ -106,7 +109,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) sync
 setInterval(() => { if (!document.hidden) sync() }, 30000);
 
 /* ---------- Sicherung ---------- */
-const OK = /^(cfg|wz|txt|(day|todo|own|app|test):[\w-]+)$/;
+const OK = /^(cfg|wz|txt|(day|todo|own|app|test|ziel|geld|konto|kurs):[\w-]+)$/;
 export const backup = () => JSON.stringify({ v: 1, rows: Object.fromEntries(Object.entries(rows).filter(([, r]) => r.d).map(([k, r]) => [k, r.d])) }, null, 1);
 export const restore = text => {
   const j = JSON.parse(text), e = Object.entries(j?.rows || {}).filter(([k, d]) => OK.test(k) && d && typeof d == 'object');
