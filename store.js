@@ -14,6 +14,7 @@ const save = () => {
 const setState = s => { state = s; onStatus() };
 const setAuth = a => { auth = a; try { a ? localStorage.setItem(LA, JSON.stringify(a)) : localStorage.removeItem(LA) } catch { full = true } };
 
+export const db = cfg;
 export const configured = () => !!(cfg.url && cfg.key);
 export const loggedIn = () => !!auth;
 export const status = () => ({ state: full ? 'full' : state, dirty: Object.keys(meta.dirty).length, ok: meta.ok, email: auth?.email || '' });
@@ -105,7 +106,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) sync
 setInterval(() => { if (!document.hidden) sync() }, 30000);
 
 /* ---------- Sicherung ---------- */
-const OK = /^(cfg|wz|(day|todo|own|app|test):[\w-]+)$/;
+const OK = /^(cfg|wz|txt|(day|todo|own|app|test):[\w-]+)$/;
 export const backup = () => JSON.stringify({ v: 1, rows: Object.fromEntries(Object.entries(rows).filter(([, r]) => r.d).map(([k, r]) => [k, r.d])) }, null, 1);
 export const restore = text => {
   const j = JSON.parse(text), e = Object.entries(j?.rows || {}).filter(([k, d]) => OK.test(k) && d && typeof d == 'object');
