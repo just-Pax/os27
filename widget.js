@@ -1,6 +1,6 @@
-// OS 2027 als iPhone-Widget. Für die kostenlose App Scriptable.
-// Einmal starten und anmelden. Das Passwort wird nicht gespeichert, nur ein Zugang im Schlüsselbund des iPhones.
-const URL_ = '__URL__', KEY = '__KEY__', APP = '__APP__', KC = 'os27';
+// OS 2027 als iPhone-Widget. Wird von widget-start.js geladen, das URL_, KEY und APP mitgibt.
+// Das Passwort wird nicht gespeichert, nur ein Zugang im Schlüsselbund des iPhones.
+const KC = 'os27';
 const fm = FileManager.local(), CACHE = fm.joinPath(fm.documentsDirectory(), 'os27.json');
 
 /* ---------- Datum: ein Tag endet um 3 Uhr nachts ---------- */
@@ -54,34 +54,42 @@ const when = () => {
 };
 
 /* ---------- Aussehen ---------- */
-const W = new Color('#ffffff'), S = new Color('#c9d6f5'), LOW = new Color('#ffffff', .28), run = q => { const u = URLScheme.forRunningScript(); return u + (u.includes('?') ? '&' : '?') + q };
-const text = (p, s, font, c = W, n = 1) => { const t = p.addText(s); t.font = font; t.textColor = c; t.lineLimit = n; t.minimumScaleFactor = .8; return t };
-const icon = (p, on, size, c = W) => { const i = p.addImage(SFSymbol.named(on ? 'checkmark.circle.fill' : 'circle').image); i.imageSize = new Size(size, size); i.tintColor = c; return i };
-/* Tagesstand als Striche, die Marke steht bei 70 Prozent */
-const bar = (w, n) => {
-  const { p, q } = score(), c = new DrawContext(), h = 16; c.size = new Size(w, h); c.opaque = false; c.respectScreenScale = true;
-  for (let i = 0; i < n; i++) { const k = i == Math.round(.7 * (n - 1)), on = i < Math.round(p / q * n), l = k ? h : 11, r = new Path(); r.addRoundedRect(new Rect(i * (w - 3) / (n - 1), h - l, 3, l), 1.5, 1.5); c.addPath(r); c.setFillColor(on || k ? W : LOW); c.fillPath() }
-  return c.getImage();
+const F = Font, W = new Color('#ffffff'), S = new Color('#ffffff', .66), LOW = new Color('#ffffff', .22), run = q => { const u = URLScheme.forRunningScript(); return u + (u.includes('?') ? '&' : '?') + q };
+const text = (p, s, font, c = W, n = 1) => { const t = p.addText(s); t.font = font; t.textColor = c; t.lineLimit = n; t.minimumScaleFactor = .85; return t };
+const icon = (p, on, size, n = on ? 'checkmark.circle.fill' : 'circle') => { const y = SFSymbol.named(n); y.applyFont(Font.mediumSystemFont(size)); const i = p.addImage(y.image); i.resizable = true; i.imageSize = new Size(size, size); i.tintColor = on ? W : S; return i };
+/* Tagesstand als Ring aus Strichen wie in der App. Der lange Strich steht bei 70 Prozent. */
+const ring = (p, d, size) => {
+  const { p: P, q } = score(), c = new DrawContext(), n = d < 70 ? 32 : 44, b = d < 70 ? 2.4 : 3, R = d / 2, len = d * .13; c.size = new Size(d, d); c.opaque = false; c.respectScreenScale = true;
+  for (let i = 0; i < n; i++) {
+    const a = i / n * 2 * Math.PI - Math.PI / 2, on = i < Math.round(P / q * n), m = i == Math.round(.7 * n), r1 = R - b / 2 - (m ? 0 : d * .025), r0 = R - d * .025 - len - (m ? d * .02 : 0), pts = [];
+    for (const [r, s] of [[r1, 0], [r0, Math.PI]]) for (let k = 0; k <= 6; k++) { const w = a + s - Math.PI / 2 + k * Math.PI / 6; pts.push(new Point(R + r * Math.cos(a) + b / 2 * Math.cos(w), R + r * Math.sin(a) + b / 2 * Math.sin(w))) }
+    const h = new Path(); h.addLines(pts); h.closeSubpath(); c.addPath(h); c.setFillColor(on || m ? W : LOW); c.fillPath();
+  }
+  const s = p.addStack(); s.size = new Size(d, d); s.backgroundImage = c.getImage(); s.centerAlignContent(); s.addSpacer(); const z = Math.round(P / q * 100); text(s, z + '%', F.boldRoundedSystemFont(z > 99 ? size * .82 : size)); s.addSpacer(); return s;
 };
-const row = (p, id, on, s, font, size, link, n = 1) => { const r = p.addStack(); r.centerAlignContent(); r.spacing = 9; if (link) r.url = run(id); icon(r, on, size, on ? S : W); text(r, s, font, on ? S : W, n); r.addSpacer(); return r };
+const row = (p, id, on, s, font, size, pad, n = 1, sym) => { const r = p.addStack(); r.setPadding(pad, 0, pad, 0); r.centerAlignContent(); r.spacing = 10; r.url = run(id); icon(r, on, size, sym); text(r, s, font, on ? S : W, n); r.addSpacer(); return r };
 const build = fam => {
-  const w = new ListWidget(), F = Font, small = fam == 'small', lock = fam.startsWith('accessory'); w.url = run('auf=1'); w.refreshAfterDate = new Date(Date.now() + 15 * 6e4);
-  if (!lock) { const g = new LinearGradient(); g.colors = [new Color('#1b3f94'), new Color('#0a1838'), new Color('#030814')]; g.locations = [0, .55, 1]; g.startPoint = new Point(0, 0); g.endPoint = new Point(1, 1); w.backgroundGradient = g; w.setPadding(14, 16, 14, 16) }
-  if (!A || !cfg()) { text(w, A ? 'Keine Verbindung' : 'Antippen und anmelden', F.semiboldRoundedSystemFont(lock ? 13 : 16), W, 2); return w }
-  const f = frog(), R = rest(), left = R.filter(t => !t.d).length, open = left ? `${left} ${left == 1 ? 'To-do' : 'To-dos'} offen` : 'Alles erledigt';
-  if (fam == 'accessoryInline') { text(w, f && !f.d ? f.t : open, F.systemFont(12)); return w }
-  if (fam == 'accessoryCircular') { const { p, q } = score(); w.addSpacer(); const t = text(w, Math.round(p / q * 100) + '%', F.boldRoundedSystemFont(17)); t.centerAlignText(); w.addSpacer(); return w }
-  if (lock) { row(w, '', !!f?.d, f?.t || 'Frog festlegen', F.semiboldRoundedSystemFont(15), 15, false, 2); text(w, open, F.systemFont(13), S); return w }
-  text(w, 'Eat the frog', F.mediumRoundedSystemFont(12), S); w.addSpacer(3);
-  row(w, f ? 'td=' + f.id : 'auf=1', !!f?.d, f?.t || 'Frog festlegen', F.boldRoundedSystemFont(small ? 17 : 19), small ? 20 : 24, !small, small ? 3 : fam == 'large' ? 2 : 1);
-  if (small) { w.addSpacer(); text(w, open, F.mediumRoundedSystemFont(13), S); w.addSpacer(6); w.addImage(bar(126, 18)).imageSize = new Size(126, 16); return w }
-  const big = fam != 'medium', max = big ? 7 : 2; w.addSpacer(big ? 14 : 8); const li = w.addStack(); li.layoutVertically(); li.spacing = big ? 10 : 7;
-  for (const t of R.slice(0, max)) row(li, 'td=' + t.id, !!t.d, t.t, F.mediumRoundedSystemFont(big ? 16 : 15), big ? 21 : 19, true);
-  if (!R.length) text(li, 'Keine weiteren To-dos', F.mediumRoundedSystemFont(15), S);
-  w.addSpacer();
-  if (big) { const h = day().h; for (let i = 1; i < cfg().habits.length; i++) { row(w, 'hab=' + i, !!h[i], cfg().habits[i], F.mediumRoundedSystemFont(15), 19, true); w.addSpacer(7) } w.addSpacer(5) }
-  const b = w.addStack(); b.centerAlignContent(); b.addImage(bar(120, 21)).imageSize = new Size(120, 16); b.addSpacer(); text(b, (off ? 'Offline, ' : '') + (left > max && !big ? `+${left - max} weitere` : when()), F.mediumRoundedSystemFont(12), S);
-  return w;
+  const w = new ListWidget(), small = fam == 'small', lock = fam.startsWith('accessory'), big = fam == 'large' || fam == 'extraLarge'; w.url = run('auf=1'); w.refreshAfterDate = new Date(Date.now() + 15 * 6e4);
+  if (!lock) { const g = new LinearGradient(); g.colors = [new Color('#1c3f8f'), new Color('#0c1d47'), new Color('#060d22')]; g.locations = [0, .55, 1]; g.startPoint = new Point(0, 0); g.endPoint = new Point(.8, 1); w.backgroundGradient = g; w.setPadding(16, 16, 16, 16) }
+  if (!A || !cfg()) { text(w, A ? 'Keine Verbindung' : 'Antippen und anmelden', F.semiboldRoundedSystemFont(lock ? 13 : 17), W, 3); return w }
+  const f = frog(), R = rest(), left = R.filter(t => !t.d).length, name = f?.t || 'Frog festlegen', H = cfg().habits.map((t, i) => ['hab=' + i, !!day().h[i], t]).slice(1), info = (off ? 'Offline, ' : '') + when(), sym = f ? undefined : 'plus.circle';
+  if (fam == 'accessoryInline') { text(w, f && !f.d ? f.t : left ? `${left} ${left == 1 ? 'To-do' : 'To-dos'} offen` : 'Alles erledigt', F.systemFont(12)); return w }
+  if (fam == 'accessoryCircular') { ring(w, 58, 15); return w }
+  if (lock) { text(w, 'Eat the frog', F.mediumSystemFont(12), S); const r = w.addStack(); r.centerAlignContent(); r.spacing = 6; icon(r, !!f?.d, 15, sym); text(r, name, F.semiboldRoundedSystemFont(16), W, 1); text(w, left ? `${left} ${left == 1 ? 'To-do' : 'To-dos'} offen` : info, F.systemFont(12), S); return w }
+  if (small) {
+    const t = w.addStack(); t.topAlignContent(); ring(t, 62, 16); t.addSpacer(); icon(t, !!f?.d, 26, sym);
+    w.addSpacer(); text(w, 'Eat the frog', F.mediumRoundedSystemFont(14), S); w.addSpacer(1); text(w, name, F.boldRoundedSystemFont(17), f?.d ? S : W, 2); return w;
+  }
+  if (big) {
+    const t = w.addStack(); t.centerAlignContent(); t.spacing = 16; t.url = run(f ? 'td=' + f.id : 'auf=1'); ring(t, 92, 23);
+    const v = t.addStack(); v.layoutVertically(); text(v, 'Eat the frog', F.mediumRoundedSystemFont(14), S); v.addSpacer(2); text(v, name, F.boldRoundedSystemFont(21), f?.d ? S : W, 2); v.addSpacer(3); text(v, (left > Math.max(0, 6 - H.length) ? `${left} offen, ` : '') + info, F.mediumRoundedSystemFont(14), S); t.addSpacer(); icon(t, !!f?.d, 30, sym); w.addSpacer();
+    const L = [...R.slice(0, Math.max(0, 6 - H.length)).map(x => ['td=' + x.id, !!x.d, x.t]), ...H].slice(0, 6), few = L.length < 5; for (const [id, on, s] of L) row(w, id, on, s, F.mediumRoundedSystemFont(few ? 19 : 17), few ? 26 : 23, few ? 9 : 6); return w;
+  }
+  /* Mittel: links der Ring, rechts vier Zeilen. Der Frog steht immer oben. */
+  w.addSpacer(); const t = w.addStack(); t.centerAlignContent(); t.spacing = 14; ring(t, 80, 20);
+  const v = t.addStack(), L = [...R.map(x => ['td=' + x.id, !!x.d, x.t]), ...H].slice(0, 3); v.layoutVertically(); row(v, f ? 'td=' + f.id : 'auf=1', !!f?.d, name, F.boldRoundedSystemFont(17), 22, 4, L.length < 3 ? 2 : 1, sym);
+  for (const [id, on, s] of L) row(v, id, on, s, F.mediumRoundedSystemFont(16), 22, 4);
+  w.addSpacer(); return w;
 };
 
 /* ---------- In der App: anmelden, abhaken, eintragen ---------- */
