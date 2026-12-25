@@ -1,6 +1,6 @@
 /* Offline: Programmdateien und Schrift liegen auf dem Gerät. Bei jeder neuen Version V erhöhen. */
 const V = 'os27-5', FONT = 'os27-font2';
-const FILES = ['./', 'style.css', 'app.js', 'store.js', 'geld.js', 'config.js', 'widget.js', 'manifest.webmanifest', 'icons/192.png', 'icons/apple-touch-icon.png'];
+const FILES = ['./', 'style.css', 'app.js', 'store.js', 'geld.js', 'etf.js', 'config.js', 'widget.js', 'manifest.webmanifest', 'icons/192.png', 'icons/apple-touch-icon.png'];
 addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => skipWaiting())));
 addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('os27-') && x != V && x != FONT).map(x => caches.delete(x)))).then(() => clients.claim())));
 addEventListener('fetch', e => {
