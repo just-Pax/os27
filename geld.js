@@ -127,9 +127,17 @@ export default ({ S, esc, say, draw, add, dd, D, fd, T, C, chk }) => {
     say(dr.length ? `Fixkosten für ${wort(f.M)} eingetragen.` : `${wort(f.M)} ausgelassen.`, () => { ids.forEach(S.del); alt.forEach(([id, x]) => S.put(id, x)) }); nach();
   };
   /* Zuwachs: Vermögen am Ende minus Anfang. Was erst später nachgetragen wurde, zählt nicht als Gewinn. */
-  const anfang = (b0, e, R) => summe(b0, R) + R.filter(x => x.d > b0 && x.d <= e).reduce((a, x) => a + (x.y == 'start' ? x.q * (preis(x.s, x.d, R)?.v || 0) : x.y == 'stand' && R.find(z => z.y == 'stand' && z.a == x.a) == x ? eur(x) : 0), 0);
+  /* Am allerersten Tag zählen nur die Anfangsbestände, Einnahmen und Ausgaben von dort sind schon Veränderung. */
+  const bestand = x => x.y == 'start' || x.y == 'stand', roh = (b0, R) => b0 == R[0]?.d ? R.filter(x => x.d != b0 || bestand(x)) : R;
+  const anfang = (b0, e, R) => summe(b0, roh(b0, R)) + R.filter(x => x.d > b0 && x.d <= e).reduce((a, x) => a + (x.y == 'start' ? x.q * (preis(x.s, x.d, R)?.v || 0) : x.y == 'stand' && R.find(z => z.y == 'stand' && z.a == x.a) == x ? eur(x) : 0), 0);
   const nachArt = A => [...new Set(A.map(x => x.k || 'Sonstiges'))].map(k => [k, A.filter(x => (x.k || 'Sonstiges') == k).reduce((s, x) => s + eur(x), 0)]).sort((a, b) => b[1] - a[1]);
-  const bilanz = (a, e) => { const R = rows(), first = R[0]?.d; if (!first || first > e) return null; const v = add(a, -1), b0 = first > v ? first : v, A = R.filter(x => x.y == 'aus' && x.d >= a && x.d <= e); return { plus: b0 < e ? summe(e, R) - anfang(b0, e, R) : 0, aus: A.reduce((s, x) => s + eur(x), 0), arten: nachArt(A) } };
+  const bilanz = (a, e) => {
+    const R = rows(), first = R[0]?.d; if (!first || first > e) return null;
+    const v = add(a, -1), b0 = first > v ? first : v, M = R.filter(x => x.d >= a && x.d <= e), N = R.filter(x => (x.d > b0 || b0 == first && x.d == first && !bestand(x)) && x.d <= e), su = (L, y) => L.filter(x => x.y == y).reduce((s, x) => s + eur(x), 0), wert = (d, Q = R) => depot(d, Q).reduce((s, p) => s + p.w, 0);
+    const bis = summe(e, R), von = anfang(b0, e, R), spar = su(N, 'ein') - su(N, 'aus'), kurse = wert(e) - wert(b0, roh(b0, R)) - su(N, 'kauf') + su(N, 'verk') - N.filter(x => x.y == 'start').reduce((s, x) => s + x.q * (preis(x.s, x.d, R)?.v || 0), 0);
+    const je = Array.from({ length: 12 }, (_, i) => { const L = M.filter(x => +x.d.slice(5, 7) == i + 1); return [su(L, 'ein'), su(L, 'aus')] });
+    return { von, bis, plus: bis - von, spar, kurse, rest: bis - von - spar - kurse, ein: su(M, 'ein'), aus: su(M, 'aus'), arten: nachArt(M.filter(x => x.y == 'aus')), je, stand: d => d < first ? 0 : summe(d, R) };
+  };
 
   function view() {
     const R = rows(), K = kontos(), P = depot(T(), R).sort((a, b) => b.w - a.w), W = summe(T(), R), first = R[0]?.d, b0 = first && first > Y0() ? first : Y0(), basis = first ? anfang(b0, T(), R) : 0, hat = P.length || K.some(k => hatStand(k, R)), inv = P.reduce((a, p) => a + p.w, 0);

@@ -5,7 +5,7 @@ import cfg from './config.js';
 const LS = 'os27.rows', LA = 'os27.auth', LM = 'os27.meta';
 const read = (k, f) => { try { return JSON.parse(localStorage.getItem(k)) ?? f } catch { return f } };
 let rows = read(LS, {}), meta = read(LM, { dirty: {}, cur: '', uid: '', ok: 0 }), auth = read(LA, null);
-let onChange = () => {}, onStatus = () => {}, state = 'idle', busy = null, again = false, timer = 0, full = false;
+let onChange = () => {}, onStatus = () => {}, state = 'idle', busy = null, again = false, timer = 0, full = false, eigen = 0;
 
 const save = () => {
   try { localStorage.setItem(LS, JSON.stringify(rows)); localStorage.setItem(LM, JSON.stringify(meta)); full = false }
@@ -20,12 +20,14 @@ export const loggedIn = () => !!auth;
 export const status = () => ({ state: full ? 'full' : state, dirty: Object.keys(meta.dirty).length, ok: meta.ok, email: auth?.email || '' });
 export const listen = (change, stat) => { onChange = change; onStatus = stat };
 
+/* Zählt nur Änderungen auf diesem Gerät, nicht was vom Abgleich kommt */
+export const own = () => eigen;
 export const get = id => rows[id]?.d ?? null;
 export const all = p => Object.keys(rows).filter(k => k.startsWith(p) && rows[k].d).map(k => ({ ...rows[k].d, id: k }));
 export const put = (id, data) => {
   const d = data ? { ...data } : null; if (d) delete d.id;
   rows[id] = { d, t: Math.max(Date.now(), (rows[id]?.t || 0) + 1) };
-  meta.dirty[id] = 1; save(); clearTimeout(timer); timer = setTimeout(sync, 700);
+  meta.dirty[id] = 1; eigen++; save(); clearTimeout(timer); timer = setTimeout(sync, 700);
 };
 export const del = id => { const old = get(id); put(id, null); return old };
 /* Alle Einträge löschen. Ziele, Termine und Sprüche bleiben. Die Marke sorgt dafür, dass jedes Gerät alles Ältere verwirft,

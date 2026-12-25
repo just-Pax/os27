@@ -38,8 +38,8 @@ const seg = () => { const g = C.gmat; return fin('gmat') || T < g.a || T > g.b ?
 const wz = () => S.get('wz') || {}, target = k => { const w = wz(); return isOwn(k) ? S.get(k)?.z || 0 : k == 'sport' ? (w.sp == phase(T).a ? w.sport : phase(T).s) : k == 'gmat' ? (w.gmat != null && (w.gs ?? 'l') == seg() ? w.gmat : seg() == 'l' ? C.goals.gmat.w : 0) : w[k] ?? C.goals[k].w };
 const setTarget = (k, z) => { if (isOwn(k)) S.put(k, { ...S.get(k), z }); else S.put('wz', { ...wz(), [k]: z, ...(k == 'sport' ? { sp: phase(T).a } : k == 'gmat' ? { gs: seg() } : {}) }) };
 const NAME = { gmat: 'GMAT', sport: 'Sport', bew: 'Bewerbungen' }, nameOf = k => isOwn(k) ? S.get(k)?.n || '' : NAME[k] || '', valid = k => !!nameOf(k);
-/* Fertige Ziele fallen aus Wochenzielen und Vorschlägen, nur Sport läuft weiter */
-const base = () => [...(fin('gmat') ? [] : ['gmat']), 'sport', ...(fin('bew') || apps('a').some(r => r.out == 'Signed') ? [] : ['bew'])];
+/* Fertige Ziele fallen aus Wochenzielen und Vorschlägen, nur Sport läuft weiter. Bewerbungen erst, wenn beide Verträge unterschrieben sind. */
+const base = () => [...(fin('gmat') ? [] : ['gmat']), 'sport', ...(fin('bew') || signed() >= C.contracts ? [] : ['bew'])];
 /* GMAT früher geschafft: Der Termin gilt ab dem Tag als vorbei, für Countdown, Sprüche und Jahr */
 const termine = () => { const z = fin('gmat'); return C.dates.map(d => d[0] == 'GMAT' && z && z.d < d[2] ? [d[0], fd(z.d), z.d] : d) };
 /* Eigene Wochenziele: erledigte verschwinden am Montag, offene bleiben. */
@@ -62,24 +62,29 @@ const setD = (k, s, v) => { const d = day(s), n = inDay(d, k) + Math.max(0, v) -
 /* Tagesstand festhalten, damit die Jahresansicht jeden Tag kennt. */
 const stamp = () => { const d = day(T), s = score(), h = [...d.h]; h[0] = frog()?.d ? 1 : 0; if (h[0] != (d.h[0] || 0) || d.p != s.pt || d.q != s.tot) S.put('day:' + T, { ...d, h, p: s.pt, q: s.tot }) };
 const signed = () => apps().filter(r => r.out == 'Signed').length, outc = r => r.out == 'Pending' && r.tab != 'm' && dd(r.last, T) >= 30 ? 'Ghosted' : r.out;
-const pace = k => {
-  if (k == 'sport') return Math.round(C.phases.reduce((s, p) => s + (T < p.a ? 0 : (dd(p.a, T > p.b ? p.b : T) + 1) / 7 * p.s), 0));
-  const g = C.gmat, e = T > g.b ? g.b : T, n = dd(g.a, e) + 1, ps = Math.max(0, Math.min(dd(g.pa, g.pb) + 1, dd(g.pa, e) + 1)); return Math.min(soll('gmat'), Math.round(Math.max(0, n - ps) / 7 * g.h));
+const pace = (k, t = T) => {
+  if (k == 'sport') return Math.round(C.phases.reduce((s, p) => s + (t < p.a ? 0 : (dd(p.a, t > p.b ? p.b : t) + 1) / 7 * p.s), 0));
+  const g = C.gmat, e = t > g.b ? g.b : t, n = dd(g.a, e) + 1, ps = Math.max(0, Math.min(dd(g.pa, g.pb) + 1, dd(g.pa, e) + 1)); return Math.min(soll('gmat'), Math.round(Math.max(0, n - ps) / 7 * g.h));
 };
 /* Ist das Ziel erreicht, sind alle Striche voll. Reichen 200 Bewerbungen oder 400 Stunden nicht, wächst das Ziel in Fünfzigern mit. */
 const soll = k => { const Y = C.goals[k].Y, v = yv(k); return k == 'sport' || fin(k) || v < Y ? Y : Y + 50 * (Math.floor((v - Y) / 50) + 1) };
 const voll = k => fin(k) ? 1 : Math.min(1, yv(k) / soll(k));
 const plan = k => { if (fin(k)) return k == 'gmat' && fin(k).v < C.gmat.to ? `Mit ${fin(k).v} fertig` : 'Geschafft'; if (k == 'bew') return `${signed()} / ${C.contracts} Verträge`; const d = yv(k) - pace(k); return Math.abs(d) < .5 ? 'im Plan' : `${num(Math.abs(d))}${k == 'gmat' ? ' h' : ''} ${d > 0 ? 'vor' : 'hinter'} Plan` };
 const sig = k => apps(k).some(r => r.out == 'Signed');
-/* Prüft nach jeder Änderung, ob ein Ziel erreicht ist. Gefeiert wird nur einmal, auch auf mehreren Geräten. */
+/* Prüft nach jeder eigenen Änderung, ob ein Ziel erreicht ist. Was vom Abgleich oder aus einem anderen Fenster kommt,
+   löst weder eine Feier noch ein Speichern aus. Sonst schaukeln sich zwei Geräte mit verschiedenem Stand endlos hoch. */
+const war = {}; let zuletzt = 0;
 const check = () => {
-  if (!S.synced()) return; const n = signed(), G = C.goals;
+  if (!S.synced()) return; const n = signed(), G = C.goals, neu = S.own() != zuletzt;
   for (const [k, y, a, b] of [['sport', yv('sport') >= G.sport.Y, G.sport.Y, G.sport.n], ['bew', n >= C.contracts, n + ' / ' + C.contracts, G.bew.n + ', beide unterschrieben'], ['p1', n > 0, 'Signed', `Praktikum ${sig('a') ? 1 : 2} unterschrieben`]]) {
-    const z = S.get('ziel:' + k); if (y && !z) { S.put('ziel:' + k, { d: T }); if (k != 'p1' || n < C.contracts) party(a, b, k == 'sport' ? '--sport' : '--bew') } else if (!y && z) S.del('ziel:' + k);
+    const z = S.get('ziel:' + k); if (neu && y && !z) { S.put('ziel:' + k, { d: T }); if (war[k] === false && (k != 'p1' || n < C.contracts)) party(a, b, k == 'sport' ? '--sport' : '--bew') } else if (neu && !y && z) S.del('ziel:' + k);
+    war[k] = y;
   }
+  zuletzt = S.own();
 };
 let pt = 0, gedit = false;
 const party = (a, b, c) => {
+  if (RB.offen()) return;
   const f = $('#fest'), n = 96; f.style.setProperty('--c', `var(${c})`); f.innerHTML = `<svg viewBox="-300 -300 600 600" aria-hidden="true">${Array.from({ length: n }, (_, i) => { const t = i / n * 2 * Math.PI, r = 158, q = r + 44 + (i * 37 % 13) * 7, p = z => `${(z * Math.sin(t)).toFixed(1)},${(-z * Math.cos(t)).toFixed(1)}`; return `<path pathLength="1" style="--i:${i}" d="M${p(r)}L${p(q)}"/>` }).join('')}</svg><div><strong>${esc(a)}</strong><p>${esc(b)}</p><button class="b" data-a="fest">Weiter</button></div>`;
   f.dataset.a = 'fest'; f.hidden = false; f.querySelector('button').focus({ preventScroll: true }); clearTimeout(pt); pt = setTimeout(() => f.hidden = true, 9000);
 };
@@ -226,7 +231,7 @@ const gate = () => !S.configured() ? '<div class="gate"><h2>Noch nicht verbunden
   : `<div class="gate"><h2>Startdatei laden</h2><p>Deine Ziele, Termine und Sprüche kommen aus der Datei start.json.</p><button class="go" data-a="file">Datei wählen</button>${pick}</div>`;
 
 const G = geld({ S, esc, say, chk, add, dd, D, fd, T: () => T, C: () => C, draw: (f, still) => still ? view == 'geld' && refresh() : draw(f) });
-const RB = rueck({ S, esc, D, fd, add, dd, num, T: () => T, C: () => C, days, todos, apps, fin, soll, yv, pc, G });
+const RB = rueck({ S, esc, D, fd, add, dd, num, chk, T: () => T, C: () => C, days, todos, apps, fin, soll, yv, sum, pace, signed, pc, G });
 
 /* ---------- Zeichnen ---------- */
 /* Schmuck nur aus Strichen und Licht: Lichterkette im Advent, Strahlen an großen Tagen */
@@ -346,7 +351,7 @@ document.addEventListener('submit', async e => {
   }
   if (id == 'ft') { const v = g('nt'); if (!v) return; addTodo({ ...mk(v), ...(plan1 ? { a: add(T, 1) } : {}) }); clear(); stamp(); draw('#nt') }
   if (id == 'fo') { const n = g('on'); if (!n) return; S.put('own:' + S.uid(), { n, z: Math.min(99, Math.max(1, parseInt(g('oz')) || 1)), c: Date.now() }); clear(); draw('#on') }
-  if (id == 'fq') { const co = g('qc'); if (!co) return; addApp({ tab: 'a', co, ch: 'E-Mail', date: T, term: C.term }); clear(); say(co + ' steht jetzt unter Bewerbungen.'); draw('#qc') }
+  if (id == 'fq') { const co = g('qc'); if (!co) return; addApp({ tab: sig('a') ? 'b' : 'a', co, ch: 'E-Mail', date: T, term: sig('a') ? '' : C.term }); clear(); say(co + ' steht jetzt unter Bewerbungen.'); draw('#qc') }
   if (id == 'fn') { const co = g('c-co'); if (!co) return; const x = { tab, co, city: g('c-city'), land: g('c-land') || landOf(g('c-city')) }; const n = addApp(tab == 'm' ? { ...x, prog: g('c-prog'), start: C.start } : { ...x, fn: g('c-fn'), type: g('c-type'), ch: g('c-ch') || 'E-Mail', term: g('c-term') || (tab == 'a' ? C.term : ''), date: T }); if (tab == 'm') det = n; clear(); draw(tab == 'm' ? '#d-dl' : '#c-co') }
   if (id == 'fg') {
     const w = g('gs'), v = +w, Z = S.get('ziel:gmat'); if (!w && Z) { gedit = false; S.del('ziel:gmat'); say('Score gelöscht.', () => S.put('ziel:gmat', Z)); return draw() }
