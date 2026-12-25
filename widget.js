@@ -66,11 +66,11 @@ const tag = () => {
 };
 const GOLD = [['#ffe2a0', '#fff3d8', '#dbe8ff'], ['#54400f', '#17244b', '#060d22']], FARBEN = { '': [['#b4d1ff', '#e2eeff', '#fdebe1'], ['#1c3f8f', '#0c1d47', '#060d22']], xmas: [['#b9e2ce', '#e3f0fb', '#ffe1c6'], ['#12503f', '#0b2347', '#1d1420']], ny: GOLD, mile: GOLD, bday: GOLD, egg: [['#c3eabd', '#fdf5d0', '#ffe0d8'], ['#195433', '#11304a', '#0a1526']], hallo: [['#ffc084', '#ffe3c6', '#fff2e4'], ['#642f08', '#241b2a', '#080d1c']], rain: [['#8fdae8', '#d8f4ee', '#ffdfbe'], ['#0d5670', '#083640', '#1c130c']], sea: [['#93e0dc', '#d9efff', '#e1f6e4'], ['#095d63', '#0b2f5e', '#04141f']], fall: [['#ffd6a2', '#fbeed4', '#e0eaff'], ['#50350f', '#1b2442', '#070d20']] };
 const mix = (a, b, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('');
-let W = new Color('#ffffff'), S = new Color('#ffffff', .66), LOW = new Color('#ffffff', .22);
+let W = new Color('#ffffff'), S = new Color('#ffffff', .66), LOW = new Color('#ffffff', .38), FAR = new Color('#ffffff', .15);
 /* Runder Strich als Fläche, damit er überall gleich aussieht */
 const strich = (c, x1, y1, x2, y2, b, f) => { const a = Math.atan2(y2 - y1, x2 - x1), p = []; for (const [x, y, s] of [[x2, y2, 0], [x1, y1, Math.PI]]) for (let k = 0; k <= 6; k++) { const w = a + s - Math.PI / 2 + k * Math.PI / 6; p.push(new Point(x + b / 2 * Math.cos(w), y + b / 2 * Math.sin(w))) } const h = new Path(); h.addLines(p); h.closeSubpath(); c.addPath(h); c.setFillColor(f); c.fillPath() };
 const schmuck = (w, fam) => {
-  const d = deco(), hell = tag(), K = FARBEN[d][hell ? 0 : 1]; if (hell) { W = new Color('#0a1a42'); S = new Color('#0a1a42', .68); LOW = new Color('#0a1a42', .2) }
+  const d = deco(), hell = tag(), K = FARBEN[d][hell ? 0 : 1]; if (hell) { W = new Color('#0a1a42'); S = new Color('#0a1a42', .68); LOW = new Color('#0a1a42', .32); FAR = new Color('#0a1a42', .12) }
   w.setPadding(d == 'xmas' ? 22 : 16, 16, d == 'xmas' ? 14 : 16, 16);
   if (!['xmas', 'ny', 'mile', 'hallo', 'egg', 'bday'].includes(d)) { const g = new LinearGradient(); g.colors = K.map(k => new Color(k)); g.locations = [0, .55, 1]; g.startPoint = new Point(0, 0); g.endPoint = new Point(.8, 1); w.backgroundGradient = g; return }
   const B = fam == 'small' ? 158 : fam == 'extraLarge' ? 715 : 338, H = fam == 'small' || fam == 'medium' ? 158 : 354, c = new DrawContext(); c.size = new Size(B, H); c.opaque = true; c.respectScreenScale = true;
@@ -86,12 +86,12 @@ const schmuck = (w, fam) => {
 const F = Font, run = q => { const u = URLScheme.forRunningScript(); return u + (u.includes('?') ? '&' : '?') + q };
 const text = (p, s, font, c = W, n = 1) => { const t = p.addText(s); t.font = font; t.textColor = c; t.lineLimit = n; t.minimumScaleFactor = .85; return t };
 const icon = (p, on, size, n = on ? 'checkmark.circle.fill' : 'circle') => { const y = SFSymbol.named(n); y.applyFont(Font.mediumSystemFont(size)); const i = p.addImage(y.image); i.resizable = true; i.imageSize = new Size(size, size); i.tintColor = on ? W : S; return i };
-/* Tagesstand als Ring aus Strichen wie in der App. Der lange Strich steht bei 75 Prozent. */
+/* Tagesstand als Ring aus Strichen wie in der App. Bis 75 Prozent ist die Spur heller, danach zarter. */
 const ring = (p, d, size) => {
   const { p: P } = score(), c = new DrawContext(), n = d < 70 ? 32 : 44, b = d < 70 ? 2.4 : 3, R = d / 2, len = d * .13; c.size = new Size(d, d); c.opaque = false; c.respectScreenScale = true;
   for (let i = 0; i < n; i++) {
-    const a = i / n * 2 * Math.PI - Math.PI / 2, on = i < Math.round(P / 100 * n), m = i == Math.round(.75 * n), r1 = R - b / 2 - (m ? 0 : d * .025), r0 = R - d * .025 - len - (m ? d * .02 : 0);
-    strich(c, R + r0 * Math.cos(a), R + r0 * Math.sin(a), R + r1 * Math.cos(a), R + r1 * Math.sin(a), b, on || m ? W : LOW);
+    const a = i / n * 2 * Math.PI - Math.PI / 2, on = i < Math.round(P / 100 * n), r1 = R - b / 2 - d * .01, r0 = r1 - len;
+    strich(c, R + r0 * Math.cos(a), R + r0 * Math.sin(a), R + r1 * Math.cos(a), R + r1 * Math.sin(a), b, on ? W : i < .75 * n ? LOW : FAR);
   }
   const s = p.addStack(); s.size = new Size(d, d); s.backgroundImage = c.getImage(); s.centerAlignContent(); s.addSpacer(); text(s, P + '%', F.boldRoundedSystemFont(P > 99 ? size * .82 : size)); s.addSpacer(); return s;
 };
