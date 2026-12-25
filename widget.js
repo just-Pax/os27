@@ -1,4 +1,4 @@
-// 2027 OS als iPhone-Widget. Für die kostenlose App Scriptable.
+// OS 2027 als iPhone-Widget. Für die kostenlose App Scriptable.
 // Einmal starten und anmelden. Das Passwort wird nicht gespeichert, nur ein Zugang im Schlüsselbund des iPhones.
 const URL_ = '__URL__', KEY = '__KEY__', APP = '__APP__', KC = 'os27';
 const fm = FileManager.local(), CACHE = fm.joinPath(fm.documentsDirectory(), 'os27.json');
@@ -27,7 +27,7 @@ const api = async (path, method = 'GET', headers = {}, body, again = true) => {
   if (r.s >= 400) throw new Error('http ' + r.s); return r.j;
 };
 const load = async () => {
-  const q = `(id.in.(cfg,"day:${T}"),id.like."own:*",and(id.like."todo:*",or(data->>d.is.null,data->>d.eq.${T})))`;
+  const q = `(id.in.(cfg,"ziel:gmat","day:${T}"),id.like."own:*",and(id.like."todo:*",or(data->>d.is.null,data->>d.eq.${T})))`;
   try { rows = Object.fromEntries((await api('items?select=id,data,ts&deleted=is.false&limit=1000&or=' + encodeURIComponent(q))).map(x => [x.id, x])); fm.writeString(CACHE, JSON.stringify(rows)) }
   catch (e) { off = true; if (A && fm.fileExists(CACHE)) rows = JSON.parse(fm.readString(CACHE)) }
 };
@@ -49,7 +49,7 @@ const habit = async i => { const d = day(), h = [...d.h]; for (let j = 0; j < i;
 const mk = v => { const m = v.match(/(\d+(?:[.,]\d+)?)\s*(min|h\b|std|stunde)/i), n = m ? parseFloat(m[1].replace(',', '.')) / (/min/i.test(m[2]) ? 60 : 1) : 1, k = /gmat|quant|verbal/i.test(v) ? 'gmat' : /bewerb/i.test(v) ? 'bew' : /gym|sport|laufen|joggen|workout/i.test(v) ? 'sport' : ''; return k ? { t: v, k, v: k == 'gmat' ? Math.min(16, n) : 1 } : { t: v } };
 const neu = (t, x = {}) => put('todo:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), { ...mk(t), ...x, c: Date.now() });
 const when = () => {
-  const c = cfg(), m = T.slice(5), n = (x, t) => `${x} ${x == 1 ? 'Tag' : 'Tage'} bis ${t}`, d = c.dates.filter(q => q[2] >= T).sort((a, b) => a[2].localeCompare(b[2]))[0];
+  const c = cfg(), m = T.slice(5), n = (x, t) => `${x} ${x == 1 ? 'Tag' : 'Tage'} bis ${t}`, d = c.dates.filter(q => q[2] >= T && !(q[0] == 'GMAT' && rows['ziel:gmat']?.data.f)).sort((a, b) => a[2].localeCompare(b[2]))[0];
   return m == c.born.slice(5) ? 'Happy Birthday' : m >= '12-24' && m <= '12-26' ? 'Frohe Weihnachten' : m >= '12-12' && m < '12-24' ? n(dd(T, T.slice(0, 4) + '-12-24'), 'Heiligabend') : T < c.year + '-01-01' ? n(dd(T, c.year + '-01-01'), c.year) : d ? d[2] == T ? 'Heute: ' + d[0] : n(dd(T, d[2]), d[0]) : n(dd(T, c.year + '-12-31') + 1, c.year + 1);
 };
 
@@ -103,7 +103,7 @@ const today = async () => {
 
 /* ---------- Start ---------- */
 const inWidget = config.runsInWidget || config.runsInAccessoryWidget;
-if (!inWidget && !A) { const v = await ask('2027 OS', 'Anmelden', ['E-Mail'], ['Passwort', 1]); if (v) try { await token('password', { email: v[0], password: v[1] }) } catch (e) { await note(e.message == 'auth' ? 'E-Mail oder Passwort stimmt nicht.' : 'Keine Verbindung.') } }
+if (!inWidget && !A) { const v = await ask('OS 2027', 'Anmelden', ['E-Mail'], ['Passwort', 1]); if (v) try { await token('password', { email: v[0], password: v[1] }) } catch (e) { await note(e.message == 'auth' ? 'E-Mail oder Passwort stimmt nicht.' : 'Keine Verbindung.') } }
 if (A) await load();
 if (!inWidget && cfg()) {
   const q = args.queryParameters || {};

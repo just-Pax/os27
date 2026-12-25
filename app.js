@@ -37,7 +37,10 @@ const seg = () => { const g = C.gmat; return fin('gmat') || T < g.a || T > g.b ?
 const wz = () => S.get('wz') || {}, target = k => { const w = wz(); return isOwn(k) ? S.get(k)?.z || 0 : k == 'sport' ? (w.sp == phase(T).a ? w.sport : phase(T).s) : k == 'gmat' ? (w.gmat != null && (w.gs ?? 'l') == seg() ? w.gmat : seg() == 'l' ? C.goals.gmat.w : 0) : w[k] ?? C.goals[k].w };
 const setTarget = (k, z) => { if (isOwn(k)) S.put(k, { ...S.get(k), z }); else S.put('wz', { ...wz(), [k]: z, ...(k == 'sport' ? { sp: phase(T).a } : k == 'gmat' ? { gs: seg() } : {}) }) };
 const NAME = { gmat: 'GMAT', sport: 'Sport', bew: 'Bewerbungen' }, nameOf = k => isOwn(k) ? S.get(k)?.n || '' : NAME[k] || '', valid = k => !!nameOf(k);
-const base = () => ['gmat', 'sport', ...(apps('a').some(r => r.out == 'Signed') ? [] : ['bew'])];
+/* Fertige Ziele fallen aus Wochenzielen und Vorschlägen, nur Sport läuft weiter */
+const base = () => [...(fin('gmat') ? [] : ['gmat']), 'sport', ...(fin('bew') || apps('a').some(r => r.out == 'Signed') ? [] : ['bew'])];
+/* GMAT früher geschafft: Der Termin gilt ab dem Tag als vorbei, für Countdown, Sprüche und Jahr */
+const termine = () => { const z = fin('gmat'); return C.dates.map(d => d[0] == 'GMAT' && z && z.d < d[2] ? [d[0], fd(z.d), z.d] : d) };
 /* Eigene Wochenziele: erledigte verschwinden am Montag, offene bleiben. */
 const ownKeys = () => owns().filter(o => sum(o.id, '0', add(mon(), -1)) < o.z).map(o => o.id), goals = () => [...base(), ...ownKeys()].filter(k => target(k) > 0);
 /* Wochenwert ändern: heute eintragen, beim Verringern notfalls frühere Tage kürzen. */
@@ -81,7 +84,7 @@ const party = (a, b, c) => {
 };
 const bday = y => y + C.born.slice(4), age = () => +T.slice(0, 4) - C.born.slice(0, 4) - (T < bday(T.slice(0, 4)) ? 1 : 0), left100 = () => dd(T, bday(+C.born.slice(0, 4) + C.life));
 /* Spruch des Tages: Termin, fester Tag, Abschnitt, sonst die allgemeine Liste. Verschobene Termine ziehen die Sprüche mit. */
-const at = x => { if (typeof x == 'string' && /^\d/.test(x)) return x; const [n, o] = [].concat(x), d = C.dates.find(q => q[0] == n); return d ? add(d[2], o || 0) : '' };
+const at = x => { if (typeof x == 'string' && /^\d/.test(x)) return x; const [n, o] = [].concat(x), d = termine().find(q => q[0] == n); return d ? add(d[2], o || 0) : '' };
 const special = (X, s) => {
   for (const [k, v] of Object.entries(X.on)) { const [n, o] = k.split('+'); if (at([n, +o || 0]) == s) return v }
   const f = X.days[s] || X.days[s.slice(5)]; if (f) return f;
@@ -90,15 +93,15 @@ const special = (X, s) => {
 };
 let qd = [];
 const quote = () => {
-  const X = S.get('txt'); if (!X) return C.quotes?.[Math.abs(dd(Y0(), T)) % C.quotes.length]?.replace('{alter}', age()).replace('{tage}', left100()) || ''; const key = T + C.dates.map(d => d[2]); if (qd[0] == key) return qd[1];
-  let q = special(X, T); if (!q) { let n = 0; for (let s = Y0(); s < T; s = add(s, 1)) if (!special(X, s)) n++; q = X.any[n % X.any.length] }
+  const X = S.get('txt'); if (!X) return C.quotes?.[Math.abs(dd(Y0(), T)) % C.quotes.length]?.replace('{alter}', age()).replace('{tage}', left100()) || ''; const key = T + termine().map(d => d[2]) + !!fin('gmat'); if (qd[0] == key) return qd[1];
+  let q = special(X, T); if (!q) { let n = 0; for (let s = Y0(); s < T; s = add(s, 1)) if (!special(X, s)) n++; q = X.any[n % X.any.length]; if (fin('gmat') && /gmat|quant/i.test(q)) q = X.any[(n + 1) % X.any.length] }
   qd = [key, q.replace('{age}', age()).replace('{left}', left100().toLocaleString('en-US')).replace('{y}', Math.max(0, dd(T, Y1())))]; return qd[1];
 };
 const easter = y => { const a = y % 19, b = y / 100 | 0, c = y % 100, d = (19 * a + b - (b >> 2) - ((b - ((b + 8) / 25 | 0) + 1) / 3 | 0) + 15) % 30, e = (32 + 2 * (b % 4) + 2 * (c >> 2) - d - c % 4) % 7, m = (a + 11 * d + 22 * e) / 451 | 0, n = d + e - 7 * m + 114; return `${y}-${P2(n / 31 | 0)}-${P2(n % 31 + 1)}` };
 /* Anlass des Tages: bestimmt Farben und Schmuck */
-const deco = () => { const m = T.slice(5), p = phase(T); return m == C.born.slice(5) ? 'bday' : m >= '12-12' && m <= '12-26' ? 'xmas' : m == '12-31' || m == '01-01' ? 'ny' : C.dates.some(d => d[2] == T) ? 'mile' : Math.abs(dd(easter(+T.slice(0, 4)), T) + .5) < 2 ? 'egg' : m >= '10-28' && m <= '10-31' ? 'hallo' : p.k == 'p2' ? 'rain' : p.geo[0] < 10 ? 'sea' : p.k == 'p3' && m < '12' ? 'fall' : '' };
+const deco = () => { const m = T.slice(5), p = phase(T); return m == C.born.slice(5) ? 'bday' : m >= '12-12' && m <= '12-26' ? 'xmas' : m == '12-31' || m == '01-01' ? 'ny' : termine().some(d => d[2] == T) ? 'mile' : Math.abs(dd(easter(+T.slice(0, 4)), T) + .5) < 2 ? 'egg' : m >= '10-28' && m <= '10-31' ? 'hallo' : p.k == 'p2' ? 'rain' : p.geo[0] < 10 ? 'sea' : p.k == 'p3' && m < '12' ? 'fall' : '' };
 const when = () => {
-  const m = T.slice(5), n = (x, t) => `${x} ${x == 1 ? 'Tag' : 'Tage'} bis ${t}`, d = C.dates.filter(q => q[2] >= T).sort((a, b) => a[2].localeCompare(b[2]))[0];
+  const m = T.slice(5), n = (x, t) => `${x} ${x == 1 ? 'Tag' : 'Tage'} bis ${t}`, d = termine().filter(q => q[2] >= T && !(q[0] == 'GMAT' && fin('gmat'))).sort((a, b) => a[2].localeCompare(b[2]))[0];
   return m == C.born.slice(5) ? `Du wirst heute ${age()}` : m >= '12-24' && m <= '12-26' ? 'Frohe Weihnachten' : m >= '12-12' && m < '12-24' ? n(dd(T, T.slice(0, 4) + '-12-24'), 'Heiligabend') : T < Y0() ? n(dd(T, Y0()), C.year) : m == '01-01' ? 'Tag 1' : m == '12-31' ? 'Letzter Tag' : d ? d[2] == T ? 'Heute: ' + d[0] : n(dd(T, d[2]), d[0]) : n(dd(T, Y1()) + 1, C.year + 1);
 };
 const mk = v => { const m = v.match(/(\d+(?:[.,]\d+)?)\s*(min|h\b|std|stunde)/i), n = m ? parseFloat(m[1].replace(',', '.')) / (/min/i.test(m[2]) ? 60 : 1) : 1, k = /gmat|quant|verbal/i.test(v) ? 'gmat' : /bewerb/i.test(v) ? 'bew' : /gym|sport|laufen|joggen|workout/i.test(v) ? 'sport' : ''; return k ? { t: v, k, v: k == 'gmat' ? Math.min(16, n) : 1 } : { t: v } };
@@ -163,7 +166,7 @@ function ziele() {
   + (() => { const v = Z ? Z.v : X?.v, neu = !Z || gedit; return row('GMAT, Score', v || 'Offen', `${v && !Z ? 'Probetest, ' : ''}${v ? 'von' : 'Ziel'} ${C.gmat.to}`, v ? sk(Z?.f ? 1 : Math.max(.02, Math.min(1, (v - C.gmat.from) / (C.gmat.to - C.gmat.from))), N, 'var(--gmat)') : '', neu ? `<form id="fg">${field('gs', 'Dein Score', '', 'inputmode="numeric"')}${Z?.f ? '' : '<button class="b" data-k="probe">Probetest</button>'}<button class="go">${Z ? 'Speichern' : 'Abschließen'}</button></form>` : Z.f ? `${done('gmat')}<button class="b" data-a="gdel">Ändern</button>` : `<span>${C.gmat.to - Z.v} Punkte fehlen</span><div class="ac"><button class="b" data-a="gdel">Neuer Versuch</button><button class="b" data-a="gfin">Trotzdem abschließen</button></div>`) })()
   + row(G.sport.n, num(yv('sport')), 'von ' + G.sport.Y, sk(voll('sport'), N, 'var(--sport)', fin('sport') ? null : pace('sport') / G.sport.Y), done('sport') || `<span>${plan('sport')}</span>`)
   + row(G.bew.n, yv('bew'), fin('bew') && yv('bew') < soll('bew') ? 'Bewerbungen' : 'von ' + soll('bew'), sk(voll('bew'), N, 'var(--bew)'), done('bew') || `<span>${plan('bew')}</span>`)
-  + `<div class="dd">${C.dates.map(([n, , d], i) => { const x = dd(T, d); return `<section class="p ${x < 0 ? 'ov' : ''}"><div class="big n">${Math.max(0, x)}</div><h3>${esc(n)}</h3><input class="f" type="date" data-c="dat" data-i="${i}" value="${d}" aria-label="Datum ${esc(n)}"></section>` }).join('')}</div>`;
+  + `<div class="dd">${C.dates.map(([n, , d], i) => { const x = dd(T, d); return n == 'GMAT' && fin('gmat') && x > 0 ? '' : `<section class="p ${x < 0 ? 'ov' : ''}"><div class="big n">${Math.max(0, x)}</div><h3>${esc(n)}</h3><input class="f" type="date" data-c="dat" data-i="${i}" value="${d}" aria-label="Datum ${esc(n)}"></section>` }).join('')}</div>`;
 }
 
 /* ---------- Jahr ---------- */
@@ -171,9 +174,9 @@ function jahr() {
   const M = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'], n = Math.max(0, Math.min(YL(), doy() - 1)), V = {};
   for (const d of days(Y0(), Y1())) if (d.q) V[d.day] = Math.round(d.p / d.q * 100);
   const won = Object.entries(V).filter(([s, v]) => s < T && v >= 70).length;
-  const cell = (m, d) => { const s = `${C.year}-${P2(m)}-${P2(d)}`; if (iso(D(s)) != s) return '<u></u>'; const v = V[s], past = s < T && v != null, k = C.dates.find(q => q[2] == s); return `<i style="--c:${pc(phase(s).k)};${past ? `--v:${v >= 70 ? v : Math.max(24, v * .6)}%` : ''}" class="${past ? 'v' : s == T ? 'now' : ''} ${k ? 'k' : ''} ${s == nd ? 'sel' : ''}" ${s <= T ? `data-a="nd" data-i="${s}"` : ''} title="${fd(s)}${v != null ? ': ' + v + ' %' : ''}${k ? ': ' + esc(k[0]) : ''}"></i>` };
+  const cell = (m, d) => { const s = `${C.year}-${P2(m)}-${P2(d)}`; if (iso(D(s)) != s) return '<u></u>'; const v = V[s], past = s < T && v != null, k = termine().find(q => q[2] == s); return `<i style="--c:${pc(phase(s).k)};${past ? `--v:${v >= 70 ? v : Math.max(24, v * .6)}%` : ''}" class="${past ? 'v' : s == T ? 'now' : ''} ${k ? 'k' : ''} ${s == nd ? 'sel' : ''}" ${s <= T ? `data-a="nd" data-i="${s}"` : ''} title="${fd(s)}${v != null ? ': ' + v + ' %' : ''}${k ? ': ' + esc(k[0]) : ''}"></i>` };
   let sun = 0, we = 0; for (let x = T < Y0() ? Y0() : T; x <= Y1(); x = add(x, 1)) if (wd(x) == 6) sun++;
-  const nx = C.dates.filter(q => q[2] > T).sort((a, b) => a[2].localeCompare(b[2]))[0]; if (nx) for (let x = T; x < nx[2]; x = add(x, 1)) if (wd(x) == 5) we++;
+  const nx = termine().filter(q => q[2] > T).sort((a, b) => a[2].localeCompare(b[2]))[0]; if (nx) for (let x = T; x < nx[2]; x = add(x, 1)) if (wd(x) == 5) we++;
   const leg = [...new Map(C.phases.map(p => [p.k, p.n]))];
   return `<section class="p"><div class="hd"><h2>${n ? `${won} von ${n} ${n == 1 ? 'Tag' : 'Tagen'} gewonnen` : doy() < 1 ? `Start in ${1 - doy()} ${doy() == 0 ? 'Tag' : 'Tagen'}` : 'Tag 1'}</h2></div><div class="mos" role="img" aria-label="${won} von ${n} Tagen gewonnen">${M.map((a, m) => `<span>${a}</span>${Array.from({ length: 31 }, (_, d) => cell(m + 1, d + 1)).join('')}`).join('')}</div><div class="leg">${leg.map(([k, a]) => `<span><i style="--c:${pc(k)}"></i>${esc(a)}</span>`).join('')}</div></section>
   ${T > Y0() ? past() : ''}
@@ -185,7 +188,7 @@ function jahr() {
 function past() {
   const s = nd && nd <= T ? nd : add(T, -1), h = day(s).h;
   return `<section class="p nt"><div class="hd"><h2>Nachtragen</h2><div class="ct"><button data-a="nd" data-i="${add(s, -1)}" aria-label="Tag davor" ${s <= Y0() ? 'disabled' : ''}>‹</button><span>${s == T ? 'Heute' : s == add(T, -1) ? 'Gestern' : fd(s, { weekday: 'short', day: 'numeric', month: 'long' })}</span><button data-a="nd" data-i="${add(s, 1)}" aria-label="Tag danach" ${s >= T ? 'disabled' : ''}>›</button></div></div>
-  <div class="nr">${['gmat', 'sport'].map(k => { const v = sum(k, s, s); return `<div class="zs"><h3>${NAME[k]}</h3><div class="ct"><button data-a="dsub" data-k="${k}" data-i="${s}" aria-label="${NAME[k]} weniger" ${v <= 0 ? 'disabled' : ''}>−</button><label class="n"><input inputmode="decimal" data-c="dv" data-k="${k}" data-i="${s}" value="${num(v)}" aria-label="${NAME[k]}, ${fd(s)}" autocomplete="off">${k == 'gmat' ? ' h' : ''}</label><button class="pls" data-a="dadd" data-k="${k}" data-i="${s}" aria-label="${NAME[k]} mehr">+</button></div></div>` }).join('')}</div>
+  <div class="nr">${['gmat', 'sport'].filter(k => k == 'sport' || !fin(k) || s <= fin(k).d).map(k => { const v = sum(k, s, s); return `<div class="zs"><h3>${NAME[k]}</h3><div class="ct"><button data-a="dsub" data-k="${k}" data-i="${s}" aria-label="${NAME[k]} weniger" ${v <= 0 ? 'disabled' : ''}>−</button><label class="n"><input inputmode="decimal" data-c="dv" data-k="${k}" data-i="${s}" value="${num(v)}" aria-label="${NAME[k]}, ${fd(s)}" autocomplete="off">${k == 'gmat' ? ' h' : ''}</label><button class="pls" data-a="dadd" data-k="${k}" data-i="${s}" aria-label="${NAME[k]} mehr">+</button></div></div>` }).join('')}</div>
   <div class="hp">${C.habits.map((n, j) => `<button class="b" role="checkbox" aria-checked="${!!(s == T && !j ? frog()?.d : h[j])}" data-a="hab" data-h="${j}" data-i="${s}">${esc(n)}</button>`).join('')}</div></section>`;
 }
 
@@ -235,9 +238,9 @@ function dress(d) {
 const typing = () => document.activeElement?.matches?.('input:not([type=file]),select');
 function draw(focus) {
   clearTimeout(dt); pending = false; C = S.loggedIn() ? S.get('cfg') : null; document.body.classList.toggle('nologin', !C); light();
-  if (!C) { $('#dt').textContent = '2027'; document.title = '2027'; $('#cx').textContent = ''; dress(''); $('#app').innerHTML = gate(); return }
+  if (!C) { $('#dt').textContent = '2027'; $('#cx').textContent = ''; dress(''); $('#app').innerHTML = gate(); return }
   const keep = [...document.querySelectorAll('[data-keep]')].filter(e => e.value || e.matches('select')).map(e => [e.id, e.value]);
-  document.title = C.name + ' ' + C.year; $('#dt').textContent = fd(T, { weekday: innerWidth < 900 ? 'short' : 'long', day: 'numeric', month: 'long' }); $('#cx').textContent = when(); dress(deco());
+  $('#dt').textContent = fd(T, { weekday: innerWidth < 900 ? 'short' : 'long', day: 'numeric', month: 'long' }); $('#cx').textContent = when(); dress(deco());
   document.querySelectorAll('.nv').forEach(n => n.innerHTML = [['heute', 'Heute'], ['ziele', 'Ziele'], ['bewerbungen', 'Bewerbungen'], ['geld', 'Geld'], ['jahr', 'Jahr']].map(([k, l]) => `<button data-a="view" data-k="${k}" ${k == view ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg><span>${l}</span></button>`).join(''));
   $('#app').innerHTML = { heute, ziele, bewerbungen, jahr, konto, geld: G.view }[view]();
   for (const [id, v] of keep) { const e = document.getElementById(id); if (e?.matches('[data-keep]') && (!e.options || [...e.options].some(o => o.value == v))) e.value = v }

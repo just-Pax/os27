@@ -158,10 +158,11 @@ footer{padding-bottom:max(28px,env(safe-area-inset-bottom))}.yb{border-radius:28
 
 /* Vermögen: Aufteilung und Analyse */
 :root{--k1:#2563eb;--k2:#0d9488;--k3:#d97706;--k4:#db2777;--k5:#65a30d;--k6:#9aa5b8}[data-theme=dark]{--k1:#5b8def;--k2:#17a398;--k3:#d98a1f;--k4:#e0609a;--k5:#7fa52b;--k6:#6d7a94}
-.home>.col>.p{margin:0}.vm .big{--s:clamp(48px,5.4vw,76px)}.spl{display:grid;grid-template-columns:auto auto;justify-content:space-between;margin-top:18px;font-size:17px}.spl span{color:var(--soft)}.spl b{display:block;font-size:22px;font-weight:700;color:var(--ink)}.spl span+span{text-align:right}
+.home>.col>.p{margin:0}.spl{display:grid;grid-template-columns:auto auto;justify-content:start;gap:0 56px;margin-top:20px;font-size:17px}.spl span{color:var(--soft)}.spl b{display:block;font-size:22px;font-weight:700;color:var(--ink)}
 .an .tg{margin:14px 0 18px;width:max-content;max-width:100%}.vm:first-child{margin-top:0}main>.home:first-child{margin-top:0}.pie{display:grid;grid-template-columns:minmax(180px,240px) minmax(0,1fr);gap:22px 30px;align-items:center}.pie figure{margin:0;position:relative;aspect-ratio:1}.pie svg{width:100%;height:100%;display:block}.pie line{stroke-width:3.7;stroke-linecap:round}.pie figcaption{position:absolute;inset:0;display:grid;place-content:center;text-align:center;font-size:clamp(22px,2.2vw,28px);font-weight:700;letter-spacing:-.03em;line-height:1.1}.pie figcaption small{display:block;font-size:16px;font-weight:600;letter-spacing:0;color:var(--soft);margin-top:4px}
 .anl{display:grid;gap:4px}.anl div{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:2px 12px;align-items:center;font-size:18px;font-weight:600;padding:5px 0}.anl i{width:12px;height:12px;border-radius:50%;background:var(--c)}.anl b{font-weight:700;text-align:right}.anl small{grid-column:2/-1;font-size:16px;font-weight:500;color:var(--soft)}.an>.m{margin-top:16px}
 .offen{color:var(--soft);font-weight:600!important}
 @media(max-width:1180px) and (min-width:901px){.pie{grid-template-columns:minmax(0,1fr)}.pie figure{width:220px}}
-@media(max-width:900px){#g-vm{order:0}#g-neu{order:1}#g-mon{order:2}#g-ana{order:3}#g-dep{order:4}#g-kto{order:5}}
+@media(max-width:900px){#g-neu{order:1}#g-mon{order:2}#g-ana{order:3}#g-dep{order:4}#g-kto{order:5}}
 @media(max-width:700px){.pie{grid-template-columns:minmax(0,230px);justify-content:center}.anl{width:calc(100vw - 72px);justify-self:center}.an .tg{display:flex;width:auto}.an .tg button{flex:1 1 auto;padding-inline:9px;font-size:16px}}
+@media(min-width:901px){.vl{--b:12px}}
