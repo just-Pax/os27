@@ -116,7 +116,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) sync
 setInterval(() => { if (!document.hidden) sync() }, 30000);
 
 /* ---------- Sicherung ---------- */
-const OK = /^(cfg|wz|txt|(day|todo|own|app|test|ziel|geld|konto|kurs):[\w-]+)$/;
+const OK = /^(cfg|wz|txt|(day|todo|own|app|test|ziel|geld|konto|kurs|fix|rb):[\w-]+)$/;
 export const backup = () => JSON.stringify({ v: 1, rows: Object.fromEntries(Object.entries(rows).filter(([, r]) => r.d).map(([k, r]) => [k, r.d])) }, null, 1);
 export const restore = text => {
   const j = JSON.parse(text), e = Object.entries(j?.rows || {}).filter(([k, d]) => OK.test(k) && d && typeof d == 'object');

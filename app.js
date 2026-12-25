@@ -1,5 +1,6 @@
 import * as S from './store.js';
 import geld from './geld.js';
+import rueck from './rueck.js';
 {
 const VERSION = '1';
 const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), DAY = 864e5;
@@ -145,10 +146,10 @@ function heute() {
   const sug = goals().filter(k => wv(k) < target(k) && !l.some(t => t.k == k && !t.d)).map(k => { const r = target(k) - wv(k), v = k == 'gmat' ? Math.min(16, Math.ceil(r / left * 2) / 2) : k == 'bew' ? Math.ceil(r / left) : 1; return { k, v, t: k == 'gmat' ? hrs(v) + ' GMAT' : k == 'bew' ? v + (v == 1 ? ' Bewerbung' : ' Bewerbungen') : nameOf(k) } });
   const W = [...Array(7)].map((_, i) => add(mon(), i));
   return `${deco() == 'bday' ? `<div class="cake" role="img" aria-label="${age()} Kerzen">${'<i></i>'.repeat(age())}</div>` : deco() == 'egg' ? '<div class="eggs" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>' : ''}<section class="hero" style="--hc:${HC[f?.k] || 'var(--hn)'}"><div>${f ? `<button class="ck" role="checkbox" aria-checked="${!!f.d}" aria-label="${esc(f.t)} abhaken" data-a="td" data-i="${f.id}">${chk}</button><div><small>Eat the frog</small><button class="ft ${f.d ? 'done' : ''}" data-a="setf" data-k="fr0" title="Frog ändern">${esc(f.t)}</button></div>` : `<span></span><div><small>Eat the frog</small><button class="b st" data-a="setf" data-k="fr0">Frog festlegen</button></div>`}<div class="fs"><div class="big n">${s.p}<small>%</small></div><p>${s.need ? '' : 'Tag gewonnen'}</p></div>${sk(s.p / 100, innerWidth < 700 ? 46 : 100, '#fff', .7, s.p + ' Prozent, gewonnen ab 70')}</div></section>
-  <div class="home"><section class="p"><div class="hd"><h2>To-dos</h2><div class="tg"><button data-a="tag" data-k="0" aria-pressed="${!plan1}">Heute</button><button data-a="tag" data-k="1" aria-pressed="${plan1}">Morgen</button></div></div>
+  ${RB.neu() ? `<button class="p rk" data-a="r-open" data-k="${RB.neu()}"><i></i><i></i><i></i><i></i><i></i><b>${RB.titel(RB.neu())}</b><span>Ansehen</span></button>` : ''}<div class="home"><section class="p"><div class="hd"><h2>To-dos</h2><div class="tg"><button data-a="tag" data-k="0" aria-pressed="${!plan1}">Heute</button><button data-a="tag" data-k="1" aria-pressed="${plan1}">Morgen</button></div></div>
   ${rows.map(row).join('')}
   <form class="add" id="ft">${field('nt', plan1 ? 'To-do für morgen' : 'Neues To-do')}<button class="go pl" aria-label="Hinzufügen">+</button></form>
-  ${sug.length && !plan1 ? `<div class="sg">${sug.map(s => `<button class="b" style="${col(s.k)}" data-a="sug" data-s="${esc(JSON.stringify(s))}">${esc(s.t)}</button>`).join('')}</div>` : ''}</section>
+  ${(sug.length || G.fix()) && !plan1 ? `<div class="sg">${G.fix() ? `<button class="b" style="--c:var(--p3)" data-a="view" data-k="geld">Fixkosten ${G.fix()}</button>` : ''}${sug.map(s => `<button class="b" style="${col(s.k)}" data-a="sug" data-s="${esc(JSON.stringify(s))}">${esc(s.t)}</button>`).join('')}</div>` : ''}</section>
   <section class="p"><div class="hd"><h2>Diese Woche</h2><span class="m">${left == 1 ? 'letzter Tag' : `noch ${left} Tage`}</span></div>${goals().map(k => { const z = target(k), v = wv(k), b = k == 'bew', n = esc(nameOf(k)); return `<div class="g"><div class="${isOwn(k) ? 'ow' : ''}"><h3>${n}${v > z ? `<em>+${num(v - z)}</em>` : ''}</h3><div class="ct">${b ? '' : `<button data-a="sub" data-k="${k}" aria-label="${n} eins weniger" ${v <= 0 ? 'disabled' : ''}>−</button>`}<label class="n"><input inputmode="decimal" id="v-${k}" data-c="val" data-k="${k}" value="${num(v)}" aria-label="${n} diese Woche" autocomplete="off" ${b ? 'readonly tabindex="-1"' : ''}>/ ${num(z)}${k == 'gmat' ? ' h' : ''}</label><button class="pls" data-a="add" data-k="${k}" aria-label="${n} ${b ? 'eintragen' : 'eins mehr'}">+</button></div></div>${units(v, z, cv(k))}${b && quick ? `<form class="add" id="fq">${field('qc', 'Firma')}<button class="go pl" aria-label="Eintragen">+</button></form>` : ''}</div>` }).join('') || '<button class="b" data-a="view" data-k="ziele">Wochenziele festlegen</button>'}</section></div>
   <section class="p"><div class="hd"><h2>Routinen</h2></div><div class="hb">${C.habits.map((n, h) => `<div class="h"><p>${esc(n)}</p>${['M', 'D', 'M', 'D', 'F', 'S', 'S'].map((x, i) => `<span class="${i == wd() ? 'on' : ''}">${x}</span>`).join('')}${W.map((s, i) => { const y = s == T ? h ? H[h] : f?.d : day(s).h[h]; return s > T ? '<div><i></i></div>' : `<button class="${s == T ? 'now' : ''}" role="checkbox" aria-checked="${!!y}" aria-label="${esc(n)}, ${fd(s)}" data-a="hab" data-h="${h}" data-i="${s}"><i></i></button>` }).join('')}</div>`).join('')}</div></section>
   <div class="g3">${['gmat', 'sport', 'bew'].map(k => { const g = C.goals[k], v = yv(k), Y = soll(k), kurz = fin(k) && v < Y; return `<section class="p"><div class="hd"><h3>${esc(g.n)}</h3><span class="${fin(k) ? 'ok' : 'm'}">${fin(k) ? chk : ''}${plan(k)}</span></div><div class="big n">${num(v)}<small>${kurz ? k == 'gmat' ? 'Stunden' : 'Bewerbungen' : `/ ${Y}${k == 'gmat' ? ' h' : ''}`}</small></div>${sk(voll(k), 40, `var(--${k})`, k == 'bew' || fin(k) ? null : pace(k) / Y, kurz ? 'Ziel erreicht' : `${num(v)} von ${Y}`)}</section>` }).join('')}</div>`;
@@ -180,6 +181,7 @@ function jahr() {
   const leg = [...new Map(C.phases.map(p => [p.k, p.n]))];
   return `<section class="p"><div class="hd"><h2>${n ? `${won} von ${n} ${n == 1 ? 'Tag' : 'Tagen'} gewonnen` : doy() < 1 ? `Start in ${1 - doy()} ${doy() == 0 ? 'Tag' : 'Tagen'}` : 'Tag 1'}</h2></div><div class="mos" role="img" aria-label="${won} von ${n} Tagen gewonnen">${M.map((a, m) => `<span>${a}</span>${Array.from({ length: 31 }, (_, d) => cell(m + 1, d + 1)).join('')}`).join('')}</div><div class="leg">${leg.map(([k, a]) => `<span><i style="--c:${pc(k)}"></i>${esc(a)}</span>`).join('')}</div></section>
   ${T > Y0() ? past() : ''}
+  ${RB.liste().length ? `<section class="p rq"><h2>Rückblick</h2><div class="hp">${RB.liste().map(k => `<button class="b" data-a="r-open" data-k="${k}">${k.length == 4 ? k : fd(k + '-01', { month: 'long' })}</button>`).join('')}</div></section>` : ''}
   <div class="four">${[[sun, 'Sonntage in ' + C.year], nx ? [we, 'Wochenenden bis ' + nx[0]] : null, [left100().toLocaleString('de-DE'), 'Tage bis ' + C.life]].filter(Boolean).map(([a, b]) => `<section class="p"><div class="big n">${a}</div><span class="m">${esc(b)}</span></section>`).join('')}</div>
   <section class="p zr"><div><h2>Leben</h2><div class="big n">${age()}<small>von ${C.life} Jahren</small></div></div><div>${sk(age() / C.life, innerWidth < 700 ? 50 : 100, 'var(--p2)')}</div></section>`;
 }
@@ -188,8 +190,8 @@ function jahr() {
 function past() {
   const s = nd && nd <= T ? nd : add(T, -1), h = day(s).h;
   return `<section class="p nt"><div class="hd"><h2>Nachtragen</h2><div class="ct"><button data-a="nd" data-i="${add(s, -1)}" aria-label="Tag davor" ${s <= Y0() ? 'disabled' : ''}>‹</button><span>${s == T ? 'Heute' : s == add(T, -1) ? 'Gestern' : fd(s, { weekday: 'short', day: 'numeric', month: 'long' })}</span><button data-a="nd" data-i="${add(s, 1)}" aria-label="Tag danach" ${s >= T ? 'disabled' : ''}>›</button></div></div>
-  <div class="nr">${['gmat', 'sport'].filter(k => k == 'sport' || !fin(k) || s <= fin(k).d).map(k => { const v = sum(k, s, s); return `<div class="zs"><h3>${NAME[k]}</h3><div class="ct"><button data-a="dsub" data-k="${k}" data-i="${s}" aria-label="${NAME[k]} weniger" ${v <= 0 ? 'disabled' : ''}>−</button><label class="n"><input inputmode="decimal" data-c="dv" data-k="${k}" data-i="${s}" value="${num(v)}" aria-label="${NAME[k]}, ${fd(s)}" autocomplete="off">${k == 'gmat' ? ' h' : ''}</label><button class="pls" data-a="dadd" data-k="${k}" data-i="${s}" aria-label="${NAME[k]} mehr">+</button></div></div>` }).join('')}</div>
-  <div class="hp">${C.habits.map((n, j) => `<button class="b" role="checkbox" aria-checked="${!!(s == T && !j ? frog()?.d : h[j])}" data-a="hab" data-h="${j}" data-i="${s}">${esc(n)}</button>`).join('')}</div></section>`;
+  <div class="nr">${['gmat', 'sport'].filter(k => k == 'sport' || !fin(k) || s <= fin(k).d).map(k => { const v = sum(k, s, s), z = num(v); return `<div class="nk"><h3>${NAME[k]}</h3><div class="ct"><button data-a="dsub" data-k="${k}" data-i="${s}" aria-label="${NAME[k]} weniger" ${v <= 0 ? 'disabled' : ''}>−</button><label class="n"><input inputmode="decimal" data-c="dv" data-k="${k}" data-i="${s}" value="${z}" style="width:${z.length * .62 + .2}em" aria-label="${NAME[k]}, ${fd(s)}" autocomplete="off">${k == 'gmat' ? 'h' : ''}</label><button data-a="dadd" data-k="${k}" data-i="${s}" aria-label="${NAME[k]} mehr">+</button></div></div>` }).join('')}
+  ${C.habits.map((n, j) => `<button class="nk" role="checkbox" aria-checked="${!!(s == T && !j ? frog()?.d : h[j])}" data-a="hab" data-h="${j}" data-i="${s}"><span>${esc(n)}</span>${chk}</button>`).join('')}</div></section>`;
 }
 
 /* ---------- Bewerbungen ---------- */
@@ -224,6 +226,7 @@ const gate = () => !S.configured() ? '<div class="gate"><h2>Noch nicht verbunden
   : `<div class="gate"><h2>Startdatei laden</h2><p>Deine Ziele, Termine und Sprüche kommen aus der Datei start.json.</p><button class="go" data-a="file">Datei wählen</button>${pick}</div>`;
 
 const G = geld({ S, esc, say, chk, add, dd, D, fd, T: () => T, C: () => C, draw: (f, still) => still ? view == 'geld' && refresh() : draw(f) });
+const RB = rueck({ S, esc, D, fd, add, dd, num, T: () => T, C: () => C, days, todos, apps, fin, soll, yv, pc, G });
 
 /* ---------- Zeichnen ---------- */
 /* Schmuck nur aus Strichen und Licht: Lichterkette im Advent, Strahlen an großen Tagen */
@@ -269,6 +272,7 @@ document.addEventListener('click', async e => {
   if (a == 'sync') { await S.sync(); return draw() }
   if (a == 'theme') { theme = k; try { localStorage.setItem('os27.theme', theme) } catch {} return draw(fo) }
   if (a.startsWith('m-')) return draw(G.click(a, b.dataset) ?? fo);
+  if (a.startsWith('r-')) { const z = RB.click(a, k); if (z != null) draw(z); return }
   if (a == 'fest') { clearTimeout(pt); $('#fest').hidden = true; return }
   if (a == 'gfin') { S.put('ziel:gmat', { ...S.get('ziel:gmat'), f: 1 }); party(S.get('ziel:gmat').v, 'GMAT abgeschlossen', '--gmat') }
   if (a == 'gdel') { gedit = true; fo = '#gs' }
@@ -326,7 +330,7 @@ document.addEventListener('change', async e => {
     S.put(i, n); pending = true;
   }
 });
-addEventListener('keydown', e => { if (!$('#fest').hidden) { e.preventDefault(); e.stopPropagation(); if (['Enter', 'Escape', ' '].includes(e.key) && !e.repeat) { clearTimeout(pt); $('#fest').hidden = true } return } if (e.key == 'Tab') document.documentElement.dataset.kb = 1 }, true); addEventListener('pointerdown', () => delete document.documentElement.dataset.kb, true);
+addEventListener('keydown', e => { if (RB.offen()) { const z = { ArrowRight: 'r-next', ' ': 'r-next', ArrowLeft: 'r-back', Escape: 'r-zu' }[e.key]; if (z) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) { const q = RB.click(z); if (q != null) draw(q) } } return } if (!$('#fest').hidden) { e.preventDefault(); e.stopPropagation(); if (['Enter', 'Escape', ' '].includes(e.key) && !e.repeat) { clearTimeout(pt); $('#fest').hidden = true } return } if (e.key == 'Tab') document.documentElement.dataset.kb = 1 }, true); addEventListener('pointerdown', () => delete document.documentElement.dataset.kb, true);
 document.addEventListener('focusin', e => { if (['val', 'z'].includes(e.target.dataset?.c)) e.target.select() });
 document.addEventListener('focusout', () => setTimeout(() => { if (pending && !typing()) draw() }, 220));
 document.addEventListener('input', e => { if (e.target.id == 'find') filter(); if (e.target.id?.startsWith('m-')) G.input() });
