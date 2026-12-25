@@ -28,8 +28,15 @@ export const put = (id, data) => {
   meta.dirty[id] = 1; save(); clearTimeout(timer); timer = setTimeout(sync, 700);
 };
 export const del = id => { const old = get(id); put(id, null); return old };
-/* Alle Einträge löschen, Ziele, Termine und Sprüche behalten */
-export const wipe = () => { const ids = Object.keys(rows).filter(k => rows[k].d && k != 'cfg' && k != 'txt'); for (const k of ids) put(k, null); return ids.length };
+/* Alle Einträge löschen. Ziele, Termine und Sprüche bleiben. Die Marke sorgt dafür, dass jedes Gerät alles Ältere verwirft,
+   auch was dort noch ohne Internet eingetragen wurde. */
+const KEEP = /^(cfg|txt|wz|wipe|own:.*)$/;
+const clean = () => {
+  const at = rows.wipe?.d?.at; if (!at) return false; let n = false;
+  for (const k of Object.keys(rows)) if (!KEEP.test(k) && rows[k].d && rows[k].t <= at) { rows[k] = { d: null, t: at + 1 }; meta.dirty[k] = 1; n = true }
+  return n;
+};
+export const wipe = () => { put('wipe', { at: Math.max(Date.now(), ...Object.values(rows).map(r => r.t)) }); clean(); save() };
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 /* ---------- Anmeldung ---------- */
@@ -91,7 +98,7 @@ export function sync() {
   busy = (async () => {
     setState('busy');
     try {
-      const changed = await pull(); save(); if (changed) onChange();
+      let changed = await pull(); if (clean()) changed = true; save(); if (changed) onChange();
       await push(); meta.ok = Date.now(); save(); setState('ok');
     } catch (e) { setState(e instanceof AuthError ? 'auth' : 'off') }
     finally { busy = null; if (again) { again = false; clearTimeout(timer); timer = setTimeout(sync, 300) } }

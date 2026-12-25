@@ -62,18 +62,19 @@ const pace = k => {
   if (k == 'sport') return Math.round(C.phases.reduce((s, p) => s + (T < p.a ? 0 : (dd(p.a, T > p.b ? p.b : T) + 1) / 7 * p.s), 0));
   const g = C.gmat, e = T > g.b ? g.b : T, n = dd(g.a, e) + 1, ps = Math.max(0, Math.min(dd(g.pa, g.pb) + 1, dd(g.pa, e) + 1)); return Math.min(C.goals.gmat.Y, Math.round(Math.max(0, n - ps) / 7 * g.h));
 };
-const plan = k => { if (fin(k)) return 'Geschafft'; if (k == 'bew') return `${signed()} / ${C.contracts} Verträge`; const d = yv(k) - pace(k); return Math.abs(d) < .5 ? 'im Plan' : `${num(Math.abs(d))}${k == 'gmat' ? ' h' : ''} ${d > 0 ? 'vor' : 'hinter'} Plan` };
+const plan = k => { if (fin(k)) return k == 'gmat' && fin(k).v < C.gmat.to ? `Mit ${fin(k).v} fertig` : 'Geschafft'; if (k == 'bew') return `${signed()} / ${C.contracts} Verträge`; const d = yv(k) - pace(k); return Math.abs(d) < .5 ? 'im Plan' : `${num(Math.abs(d))}${k == 'gmat' ? ' h' : ''} ${d > 0 ? 'vor' : 'hinter'} Plan` };
+const sig = k => apps(k).some(r => r.out == 'Signed');
 /* Prüft nach jeder Änderung, ob ein Ziel erreicht ist. Gefeiert wird nur einmal, auch auf mehreren Geräten. */
 const check = () => {
   if (!S.synced()) return; const n = signed(), G = C.goals;
-  for (const [k, y, a, b] of [['sport', yv('sport') >= G.sport.Y, G.sport.Y, G.sport.n], ['bew', n >= C.contracts, n + ' / ' + C.contracts, G.bew.n + ', beide unterschrieben'], ['p1', n > 0, 'Signed', 'Praktikum 1 unterschrieben']]) {
+  for (const [k, y, a, b] of [['sport', yv('sport') >= G.sport.Y, G.sport.Y, G.sport.n], ['bew', n >= C.contracts, n + ' / ' + C.contracts, G.bew.n + ', beide unterschrieben'], ['p1', n > 0, 'Signed', `Praktikum ${sig('a') ? 1 : 2} unterschrieben`]]) {
     const z = S.get('ziel:' + k); if (y && !z) { S.put('ziel:' + k, { d: T }); if (k != 'p1' || n < C.contracts) party(a, b, k == 'sport' ? '--sport' : '--bew') } else if (!y && z) S.del('ziel:' + k);
   }
 };
-let pt = 0;
+let pt = 0, gedit = false;
 const party = (a, b, c) => {
   const f = $('#fest'), n = 96; f.style.setProperty('--c', `var(${c})`); f.innerHTML = `<svg viewBox="-300 -300 600 600" aria-hidden="true">${Array.from({ length: n }, (_, i) => { const t = i / n * 2 * Math.PI, r = 158, q = r + 44 + (i * 37 % 13) * 7, p = z => `${(z * Math.sin(t)).toFixed(1)},${(-z * Math.cos(t)).toFixed(1)}`; return `<path pathLength="1" style="--i:${i}" d="M${p(r)}L${p(q)}"/>` }).join('')}</svg><div><strong>${esc(a)}</strong><p>${esc(b)}</p><button class="b" data-a="fest">Weiter</button></div>`;
-  f.hidden = false; f.querySelector('button').focus({ preventScroll: true }); clearTimeout(pt); pt = setTimeout(() => f.hidden = true, 9000);
+  f.dataset.a = 'fest'; f.hidden = false; f.querySelector('button').focus({ preventScroll: true }); clearTimeout(pt); pt = setTimeout(() => f.hidden = true, 9000);
 };
 const bday = y => y + C.born.slice(4), age = () => +T.slice(0, 4) - C.born.slice(0, 4) - (T < bday(T.slice(0, 4)) ? 1 : 0), left100 = () => dd(T, bday(+C.born.slice(0, 4) + C.life));
 /* Spruch des Tages: Termin, fester Tag, Abschnitt, sonst die allgemeine Liste. Verschobene Termine ziehen die Sprüche mit. */
@@ -149,17 +150,16 @@ function heute() {
 
 /* ---------- Ziele ---------- */
 function ziele() {
-  const N = innerWidth < 700 ? 40 : 60, X = S.all('test:').sort((a, b) => a.c - b.c).at(-1), Z = S.get('ziel:gmat'), G = C.goals, row = (h, v, u, s, l) => `<section class="p zr"><div><h2>${esc(h)}</h2><div class="big n">${v}<small>${u}</small></div></div><div>${s}<div class="ln">${l}</div></div></section>`;
-  const done = k => fin(k) ? `<span class="ok">${chk}Geschafft am ${fd(fin(k).d)}</span>` : '';
+  const N = innerWidth < 700 ? 40 : 60, X = S.all('test:').sort((a, b) => a.c - b.c).at(-1), Z = S.get('ziel:gmat'), G = C.goals, row = (h, v, u, s, l) => `<section class="p zr"><div><h2>${esc(h)}</h2><div class="big n ${v == 'Offen' ? 'off' : ''}">${v}<small>${u}</small></div></div><div>${s}<div class="ln">${l}</div></div></section>`;
+  const done = k => fin(k) ? `<span class="ok">${chk}${k == 'gmat' && fin(k).v < C.gmat.to ? 'Abgeschlossen' : 'Geschafft'} am ${fd(fin(k).d)}</span>` : '';
   const f = frog(), m = tomorrow(), dl = `<datalist id="l-fr">${todos().filter(t => !t.d && !t.f).map(t => `<option value="${esc(t.t)}">`).join('')}</datalist>`;
   return dl + `<div class="set"><section class="p"><h2>Eat the frog</h2><label class="l" for="fr0">Heute</label><input class="f" id="fr0" list="l-fr" data-c="fr0" value="${esc(f?.t || '')}" placeholder="Das Unangenehmste zuerst" autocomplete="off" enterkeyhint="done"><label class="l" for="fr1">Morgen</label><input class="f" id="fr1" list="l-fr" data-c="fr1" value="${esc(m?.t || '')}" placeholder="Frog für morgen" autocomplete="off" enterkeyhint="done"></section>
   <section class="p"><h2>Wochenziele</h2>${[...base(), ...ownKeys()].map(k => { const z = target(k), o = isOwn(k), n = esc(nameOf(k)); return `<div class="zs ${o ? 'ow' : ''}"><h3>${n}</h3><div class="ct">${o ? `<button style="background:none;width:34px" data-a="odel" data-k="${k}" aria-label="${n} löschen" title="Löschen">×</button>` : ''}<button data-a="zsub" data-k="${k}" aria-label="Wochenziel ${n} senken" ${z <= (o ? 1 : 0) ? 'disabled' : ''}>−</button><label class="n"><input inputmode="numeric" id="z-${k}" data-c="z" data-k="${k}" value="${num(z)}" aria-label="Wochenziel ${n}" autocomplete="off">${k == 'gmat' ? ' h' : ''}</label><button class="pls" data-a="zadd" data-k="${k}" aria-label="Wochenziel ${n} erhöhen">+</button></div></div>` }).join('')}
   <form class="own" id="fo">${field('on', 'Eigenes Ziel')}${field('oz', '1 Mal', '', 'inputmode="numeric"')}<button class="go pl" aria-label="Wochenziel hinzufügen">+</button></form></section></div>`
   + row('GMAT, Stunden', num(yv('gmat')), 'von ' + G.gmat.Y, sk(Math.min(1, yv('gmat') / G.gmat.Y), N, 'var(--gmat)', pace('gmat') / G.gmat.Y), `<span>${plan('gmat')}</span>`)
-  + row('GMAT, offizieller Score', Z ? Z.v : 'Offen', Z ? 'von ' + C.gmat.to : 'Ziel ' + C.gmat.to, sk(Z ? Math.max(.02, Math.min(1, (Z.v - C.gmat.from) / (C.gmat.to - C.gmat.from))) : 0, N, 'var(--gmat)'), Z?.f ? `<span class="ok">${chk}Geschafft am ${fd(Z.d)}</span><button class="b" data-a="gdel">Ändern</button>` : Z ? `<span>${C.gmat.to - Z.v} Punkte fehlen</span><div class="ac"><button class="b" data-a="gdel">Neuer Versuch</button><button class="b" data-a="gfin">Trotzdem abschließen</button></div>` : `<form id="fg">${field('gs', 'Dein Score', '', 'inputmode="numeric"')}<button class="go">Abschließen</button></form>`)
-  + (fin('gmat') ? '' : row('GMAT, Probetest', X ? X.v : 'Offen', X ? 'von ' + C.gmat.to : 'noch kein Test', sk(X ? Math.max(.02, Math.min(1, (X.v - C.gmat.from) / (C.gmat.to - C.gmat.from))) : 0, N, 'var(--gmat)'), `<form id="fp">${field('pv', 'Ergebnis', '', 'inputmode="numeric"')}<button class="go pl" aria-label="Eintragen">+</button></form>`))
+  + (() => { const v = Z ? Z.v : X?.v, neu = !Z || gedit; return row('GMAT, Score', v || 'Offen', `${v && !Z ? 'Probetest, ' : ''}${v ? 'von' : 'Ziel'} ${C.gmat.to}`, v ? sk(Math.max(.02, Math.min(1, (v - C.gmat.from) / (C.gmat.to - C.gmat.from))), N, 'var(--gmat)') : '', neu ? `<form id="fg">${field('gs', 'Dein Score', '', 'inputmode="numeric"')}${Z?.f ? '' : '<button class="b" data-k="probe">Probetest</button>'}<button class="go">${Z ? 'Speichern' : 'Abschließen'}</button></form>` : Z.f ? `${done('gmat')}<button class="b" data-a="gdel">Ändern</button>` : `<span>${C.gmat.to - Z.v} Punkte fehlen</span><div class="ac"><button class="b" data-a="gdel">Neuer Versuch</button><button class="b" data-a="gfin">Trotzdem abschließen</button></div>`) })()
   + row(G.sport.n, num(yv('sport')), 'von ' + G.sport.Y, sk(Math.min(1, yv('sport') / G.sport.Y), N, 'var(--sport)', pace('sport') / G.sport.Y), done('sport') || `<span>${plan('sport')}</span>`)
-  + row(G.bew.n, yv('bew'), 'von ' + G.bew.Y, sk(Math.min(1, yv('bew') / G.bew.Y), N, 'var(--bew)'), `<div class="sl">${['Praktikum 1', 'Praktikum 2'].map((x, i) => `<span class="${i < signed() ? 'on' : ''}">${x}${i < signed() ? ', unterschrieben' : ''}</span>`).join('')}</div>${done('bew')}`)
+  + row(G.bew.n, yv('bew'), 'von ' + G.bew.Y, sk(Math.min(1, yv('bew') / G.bew.Y), N, 'var(--bew)'), `<div class="sl">${['a', 'b'].map((k, i) => { const y = sig(k) || signed() >= C.contracts; return `<span class="${y ? 'on' : ''}">Praktikum ${i + 1}${y ? ', unterschrieben' : ''}</span>` }).join('')}</div>${done('bew')}`)
   + `<div class="dd">${C.dates.map(([n, , d], i) => { const x = dd(T, d); return `<section class="p ${x < 0 ? 'ov' : ''}"><div class="big n">${Math.max(0, x)}</div><h3>${esc(n)}</h3><input class="f" type="date" data-c="dat" data-i="${i}" value="${d}" aria-label="Datum ${esc(n)}"></section>` }).join('')}</div>`;
 }
 
@@ -174,7 +174,7 @@ function jahr() {
   const leg = [...new Map(C.phases.map(p => [p.k, p.n]))];
   return `<section class="p"><div class="hd"><h2>${n ? `${won} von ${n} ${n == 1 ? 'Tag' : 'Tagen'} gewonnen` : doy() < 1 ? `Start in ${1 - doy()} ${doy() == 0 ? 'Tag' : 'Tagen'}` : 'Tag 1'}</h2></div><div class="mos" role="img" aria-label="${won} von ${n} Tagen gewonnen">${M.map((a, m) => `<span>${a}</span>${Array.from({ length: 31 }, (_, d) => cell(m + 1, d + 1)).join('')}`).join('')}</div><div class="leg">${leg.map(([k, a]) => `<span><i style="--c:${pc(k)}"></i>${esc(a)}</span>`).join('')}<span><b></b>Termin</span></div></section>
   ${T > Y0() ? past() : ''}
-  <div class="four">${[[Math.max(0, Math.min(YL(), YL() - doy())), 'Tage in ' + C.year], [sun, 'Sonntage in ' + C.year], nx ? [we, 'Wochenenden bis ' + nx[0]] : null, [left100().toLocaleString('de-DE'), 'Tage bis ' + C.life]].filter(Boolean).map(([a, b]) => `<section class="p"><div class="big n">${a}</div><span class="m">${esc(b)}</span></section>`).join('')}</div>
+  <div class="four">${[[sun, 'Sonntage in ' + C.year], nx ? [we, 'Wochenenden bis ' + nx[0]] : null, [left100().toLocaleString('de-DE'), 'Tage bis ' + C.life]].filter(Boolean).map(([a, b]) => `<section class="p"><div class="big n">${a}</div><span class="m">${esc(b)}</span></section>`).join('')}</div>
   <section class="p zr"><div><h2>Leben</h2><div class="big n">${age()}<small>von ${C.life} Jahren</small></div></div><div>${sk(age() / C.life, innerWidth < 700 ? 50 : 100, 'var(--p2)')}</div></section>`;
 }
 
@@ -233,13 +233,13 @@ const typing = () => document.activeElement?.matches?.('input:not([type=file]),s
 function draw(focus) {
   clearTimeout(dt); pending = false; C = S.loggedIn() ? S.get('cfg') : null; document.body.classList.toggle('nologin', !C); light();
   if (!C) { $('#dt').textContent = '2027'; document.title = '2027'; $('#cx').textContent = ''; dress(''); $('#app').innerHTML = gate(); return }
-  const keep = [...document.querySelectorAll('[data-keep]')].filter(e => e.value).map(e => [e.id, e.value]);
+  const keep = [...document.querySelectorAll('[data-keep]')].filter(e => e.value || e.matches('select')).map(e => [e.id, e.value]);
   document.title = C.name + ' ' + C.year; $('#dt').textContent = fd(T, { weekday: innerWidth < 900 ? 'short' : 'long', day: 'numeric', month: 'long' }); $('#cx').textContent = when(); dress(deco());
   document.querySelectorAll('.nv').forEach(n => n.innerHTML = [['heute', 'Heute'], ['ziele', 'Ziele'], ['bewerbungen', 'Bewerbungen'], ['geld', 'Geld'], ['jahr', 'Jahr']].map(([k, l]) => `<button data-a="view" data-k="${k}" ${k == view ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg><span>${l}</span></button>`).join(''));
   $('#app').innerHTML = { heute, ziele, bewerbungen, jahr, konto, geld: G.view }[view]();
-  for (const [id, v] of keep) { const e = document.getElementById(id); if (e?.matches('[data-keep]')) e.value = v }
+  for (const [id, v] of keep) { const e = document.getElementById(id); if (e?.matches('[data-keep]') && (!e.options || [...e.options].some(o => o.value == v))) e.value = v }
   filter(); if (view == 'geld') G.input(); check(); $('#q').textContent = quote(); year(); stat();
-  if (focus) document.querySelector(focus)?.focus({ preventScroll: true });
+  if (focus && $('#fest').hidden) document.querySelector(focus)?.focus({ preventScroll: true });
 }
 const later = () => { clearTimeout(dt); dt = setTimeout(() => typing() ? pending = true : draw(), 220) };
 const stat = () => { const s = S.status(); $('#sy').textContent = { full: 'Speicher voll', auth: 'Neu anmelden', off: 'Offline', busy: s.dirty ? 'Speichert' : 'Gespeichert' }[s.state] || (s.dirty ? 'Speichert' : 'Gespeichert') };
@@ -265,13 +265,13 @@ document.addEventListener('click', async e => {
   if (a.startsWith('m-')) return draw(G.click(a, b.dataset) ?? fo);
   if (a == 'fest') { clearTimeout(pt); $('#fest').hidden = true; return }
   if (a == 'gfin') { S.put('ziel:gmat', { ...S.get('ziel:gmat'), f: 1 }); party(S.get('ziel:gmat').v, 'GMAT abgeschlossen', '--gmat') }
-  if (a == 'gdel') { const o = S.del('ziel:gmat'); say('Score gelöscht.', () => S.put('ziel:gmat', o)) }
-  if (a == 'wipe') { if (sure != 'wipe') { sure = 'wipe'; setTimeout(() => { if (sure) { sure = ''; if (view == 'konto') later() } }, 6000); return draw(fo) } sure = ''; const n = S.wipe(); view = 'heute'; scrollTo(0, 0); draw(); return say(`${n} ${n == 1 ? 'Eintrag' : 'Einträge'} gelöscht. Alles auf Anfang.`) }
+  if (a == 'gdel') { gedit = true; fo = '#gs' }
+  if (a == 'wipe') { if (sure != 'wipe') { sure = 'wipe'; setTimeout(() => { if (sure) { sure = ''; if (view == 'konto') later() } }, 6000); return draw(fo) } sure = ''; S.wipe(); view = 'heute'; scrollTo(0, 0); draw(); return say('Alle Einträge gelöscht. Du fängst neu an.') }
   if (a == 'exp') return backup();
   if (a == 'wid') { const x = fetch('widget.js').then(r => r.text()).then(t => new Blob([t.replace('__URL__', S.db.url).replace('__KEY__', S.db.key).replace('__APP__', location.origin + location.pathname)], { type: 'text/plain' })); try { await navigator.clipboard.write([new ClipboardItem({ 'text/plain': x })]); say('Kopiert. Jetzt in Scriptable einfügen.') } catch { say('Kopieren hat nicht geklappt.') } return }
   if (a == 'out') { if (sure != 'out') { sure = 'out'; setTimeout(() => { if (sure) { sure = ''; if (view == 'konto') later() } }, 5000); return draw(fo) } sure = ''; S.logout(); view = 'heute'; return draw() }
   const t = i && S.get(i);
-  if (a == 'view') { view = k; open = det = nd = ''; plan1 = false; scrollTo(0, 0); if (k == 'geld') { G.reset(); G.load().then(n => { if (n && view == 'geld') refresh() }) } }
+  if (a == 'view') { view = k; open = det = nd = ''; gedit = false; plan1 = false; scrollTo(0, 0); if (k == 'geld') { G.reset(); G.load().then(n => { if (n && view == 'geld') refresh() }) } }
   if (a == 'td' && t) S.put(i, { ...t, d: t.d ? null : T });
   if (a == 'open') { open = open == i ? '' : i; if (open) fo = '.ac button' }
   if (a == 'tag') { plan1 = k == '1'; open = '' }
@@ -320,7 +320,7 @@ document.addEventListener('change', async e => {
     S.put(i, n); pending = true;
   }
 });
-addEventListener('keydown', e => { if (e.key == 'Tab') document.documentElement.dataset.kb = 1 }, true); addEventListener('pointerdown', () => delete document.documentElement.dataset.kb, true);
+addEventListener('keydown', e => { if (!$('#fest').hidden) { e.preventDefault(); e.stopPropagation(); if (['Enter', 'Escape', ' '].includes(e.key) && !e.repeat) { clearTimeout(pt); $('#fest').hidden = true } return } if (e.key == 'Tab') document.documentElement.dataset.kb = 1 }, true); addEventListener('pointerdown', () => delete document.documentElement.dataset.kb, true);
 document.addEventListener('focusin', e => { if (['val', 'z'].includes(e.target.dataset?.c)) e.target.select() });
 document.addEventListener('focusout', () => setTimeout(() => { if (pending && !typing()) draw() }, 220));
 document.addEventListener('input', e => { if (e.target.id == 'find') filter(); if (e.target.id?.startsWith('m-')) G.input() });
@@ -338,8 +338,12 @@ document.addEventListener('submit', async e => {
   if (id == 'fo') { const n = g('on'); if (!n) return; S.put('own:' + S.uid(), { n, z: Math.min(99, Math.max(1, parseInt(g('oz')) || 1)), c: Date.now() }); clear(); draw('#on') }
   if (id == 'fq') { const co = g('qc'); if (!co) return; addApp({ tab: 'a', co, ch: 'E-Mail', date: T, term: C.term }); clear(); say(co + ' steht jetzt unter Bewerbungen.'); draw('#qc') }
   if (id == 'fn') { const co = g('c-co'); if (!co) return; const x = { tab, co, city: g('c-city'), land: g('c-land') || landOf(g('c-city')) }; const n = addApp(tab == 'm' ? { ...x, prog: g('c-prog'), start: C.start } : { ...x, fn: g('c-fn'), type: g('c-type'), ch: g('c-ch') || 'E-Mail', term: g('c-term') || (tab == 'a' ? C.term : ''), date: T }); if (tab == 'm') det = n; clear(); draw(tab == 'm' ? '#d-dl' : '#c-co') }
-  if (id == 'fg') { const v = +g('gs'); if (v >= 205 && v <= 805 && v % 10 == 5) { const f = v >= C.gmat.to ? 1 : 0; S.put('ziel:gmat', { v, d: T, f }); clear(); draw(); if (f) party(v, 'GMAT geschafft', '--gmat') } else say('Ein GMAT-Ergebnis liegt zwischen 205 und 805 und endet auf 5.') }
-  if (id == 'fp') { const v = +g('pv'); if (v >= 205 && v <= 805 && v % 10 == 5) { S.put('test:' + S.uid(), { v, d: T, c: Date.now() }); clear(); draw() } else say('Ein GMAT-Ergebnis liegt zwischen 205 und 805 und endet auf 5.') }
+  if (id == 'fg') {
+    const w = g('gs'), v = +w, Z = S.get('ziel:gmat'); if (!w && Z) { gedit = false; S.del('ziel:gmat'); say('Score gelöscht.', () => S.put('ziel:gmat', Z)); return draw() }
+    if (!(v >= 205 && v <= 805 && v % 10 == 5)) return say('Ein GMAT-Ergebnis liegt zwischen 205 und 805 und endet auf 5.');
+    clear(); gedit = false; if (e.submitter?.dataset.k == 'probe') { S.put('test:' + S.uid(), { v, d: T, c: Date.now() }); say(`Probetest mit ${v} eingetragen.`); return draw() }
+    const f = v >= C.gmat.to ? 1 : 0; S.put('ziel:gmat', { v, d: T, f }); if (f) party(v, 'GMAT geschafft', '--gmat'); draw();
+  }
 });
 async function backup() {
   const name = `2027-Sicherung-${T}.json`, file = new File([S.backup()], name, { type: 'application/json' });
